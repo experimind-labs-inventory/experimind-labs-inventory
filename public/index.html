@@ -2067,7 +2067,7 @@ function renderKitBuilder() {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-xl font-semibold text-slate-900">Dynamic Kit & Prastuti Builder</h1>
-          <p class="text-sm text-slate-500">Build and version STEM kits inside the ERP, linked directly to your 322 real items.</p>
+          <p class="text-sm text-slate-500">Build and version STEM kits inside the ERP, linked directly to your 323 real items.</p>
         </div>
         <button id="newKitBtn" class="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 self-start"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Create New Kit</button>
       </div>
@@ -4014,23 +4014,32 @@ function bindViewEvents() {
     if (!ord) return;
     try {
       if (EL_API.connected) {
-        await EL_API.req(`/api/store/orders/${encodeURIComponent(oid)}/status`, { method: 'POST', body: { status: st } });
-      }
-      ord.status = st;
-      if (st === 'Dispatched' && !ord.stockDeducted) {
-        for (const it of (ord.items || [])) {
-          const inv = getItemBySku(it.sku);
-          if (inv) {
-            inv.reserved = Math.max(0, (inv.reserved || 0) - it.qty);
-            await postStockMovement({ sku: it.sku, type: 'STORE_DISPATCH', delta: -it.qty, ref: ord.id, note: `Dispatched to ${ord.customer}` });
-          }
+        const updated = await EL_API.req(`/api/store/orders/${encodeURIComponent(oid)}/status`, { method: 'POST', body: { status: st } });
+        Object.assign(ord, updated);
+        if (st === 'Dispatched') {
+          await EL_API.init();
+          showToast(`Dispatched ${ord.id} & updated Stock Ledger`, 'teal');
+        } else {
+          showToast(`Order ${ord.id} → ${st}`, 'indigo');
+          render();
         }
-        ord.stockDeducted = true;
-        showToast(`Dispatched ${ord.id} & updated Stock Ledger`, 'teal');
       } else {
-        showToast(`Order ${ord.id} → ${st}`, 'indigo');
+        ord.status = st;
+        if (st === 'Dispatched' && !ord.stockDeducted) {
+          for (const it of (ord.items || [])) {
+            const inv = getItemBySku(it.sku);
+            if (inv) {
+              inv.reserved = Math.max(0, (inv.reserved || 0) - it.qty);
+              await postStockMovement({ sku: it.sku, type: 'STORE_DISPATCH', delta: -it.qty, ref: ord.id, note: `Dispatched to ${ord.customer}` });
+            }
+          }
+          ord.stockDeducted = true;
+          showToast(`Dispatched ${ord.id} & updated Stock Ledger`, 'teal');
+        } else {
+          showToast(`Order ${ord.id} → ${st}`, 'indigo');
+        }
+        render();
       }
-      render();
     } catch (err) { showToast(err?.message || 'Order status update failed', 'rose'); }
   }));
   document.querySelectorAll('[data-toggle-pub]').forEach(b => b.addEventListener('click', async () => {

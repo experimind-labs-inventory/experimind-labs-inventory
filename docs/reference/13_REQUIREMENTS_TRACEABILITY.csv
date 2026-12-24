@@ -1,0 +1,31 @@
+req_id,area,confirmed_requirement,build_ticket,test_scenario,status
+ER-001,Architecture,Project is operational root and may exist before quotation or order,P1-02,S5,CONFIRMED
+ER-002,Company,Internal Experimind operations fewer than 25 staff with multiple responsibilities,P0-01,S5,CONFIRMED
+ER-003,Project,Discovery survey planning quote execution delivery setup with flexible sequence,P4-03,S5,CONFIRMED
+ER-004,Survey,Versioned dimensions rooms photos electrical furniture existing equipment notes drawings,P4-03,S5,CONFIRMED
+ER-005,Templates,Master version reusable and project customization isolated,P1-02,S2,CONFIRMED
+ER-006,Quantity,Automatic grade kit requirement expansion,P1-01,S1,CONFIRMED
+ER-007,Quantity,Grade common crate quantity scoped separately from kit quantity,P1-01,S1,CONFIRMED_SEMANTICS_NEEDS_REAL_COUNTS
+ER-008,Quantity,Project universal crate calculated without accidental grade multiplication,P1-01,S1,CONFIRMED_SEMANTICS_NEEDS_REAL_COUNTS
+ER-009,Quantity,Optional shared reusable custom requirement support,P1-01,S1,CONFIRMED
+ER-010,Inventory,Creating project/demand/reservation must not change physical stock,P1-04,S1,CONFIRMED
+ER-011,Inventory,One stock truth auditable movements and current availability/POR,P2-01,S4,CONFIRMED
+ER-012,Reservation,Projects must not double allocate or oversell stock,P2-02,S4,CONFIRMED
+ER-013,Procurement,Project-specific purchase and general replenishment; buyer approval,P3-01,S8,CONFIRMED
+ER-014,Production,In-house fabrication printing chemical preparation and assembly,P3-02,S3,CONFIRMED
+ER-015,Production,Prepared outputs can become stock for future orders,P3-02,S3,CONFIRMED
+ER-016,QC,Incoming and prepared item verification and packing completeness,P3-03,S10,CONFIRMED
+ER-017,Packing,Activity pouch sticker box sticker selected item sticker,P4-01,S1,CONFIRMED
+ER-018,Packing,Box pouch grade common crate and universal crate physical structure,P4-01,S1,CONFIRMED
+ER-019,Delivery,Usually one delivery but split deliveries and setup allowed,P4-02,S6,CONFIRMED
+ER-020,Workshop,Reusable equipment may need issue return inspection,P4-02,S7,CONFIRMED
+ER-021,Commerce,Quotations and sales orders linked to projects and storefront planned,P5-01,S5,CONFIRMED
+ER-022,Finance,Operational cost and value before full accounting,P5-02,S5,CONFIRMED
+ER-023,Platform,Fully self-hostable free/open software no required paid API,P6-01,S1,CONFIRMED
+ER-024,Migration,Preserve verified useful code no destructive migration without backup,P0-01,S5,ENGINEERING_GUARDRAIL
+ER-025,Tasks,Assigned linked tasks due dates priorities dependencies checklists attachments,P4-03,S5,CONFIRMED
+ER-026,Operations,One physical stock location presently but allow bins/future expansion,P2-01,S4,CONFIRMED
+ER-027,Storefront,One shared inventory items and order fulfillment,P5-01,S9,CONFIRMED
+ER-028,Agent continuity,Durable cross IDE progress decisions and handoff files,P0-01,S1,USER_REQUEST
+ER-029,Current source,Uploaded source verified by file inspection; Git SHA and live DB not available,P0-01,S5,PARTIALLY_VERIFIED
+ER-030,Fixtures,Real Prastuti quantities from verified masters needed before production release,P0-02,S1,BLOCKED_MISSING_DATA

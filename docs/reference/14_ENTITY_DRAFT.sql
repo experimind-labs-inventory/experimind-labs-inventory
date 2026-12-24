@@ -1,0 +1,28 @@
+-- ILLUSTRATIVE SCHEMA OUTLINE ONLY. DO NOT EXECUTE AGAINST ANY DATABASE.
+-- Target data ownership and relationships; final SQL/TypeORM migration must be generated
+-- only after current repository schema, constraints, tenancy and naming are audited.
+-- All UUID/FK/NUMERIC policies and indexes must be reviewed against real DB.
+-- Example:
+--
+-- projects(id, organization_id, customer_id?, type, stage, name, owner_id, ...)
+-- project_requirement_groups(id, project_id, parent_group_id?, kind, name, ...)
+-- project_requirements(id, project_id, group_id, template_line_id?, item_id?,
+--                      quantity_basis, qty_per_basis, unit, override_type, ...)
+-- kit_templates(id, code, name)
+-- kit_template_versions(id, template_id, version_no, published_at, hash)
+-- kit_template_lines(id, version_id, parent_id?, item_id?, reference_version_id?,
+--                    quantity_basis, qty_per_basis, target_grade, package_path, ...)
+-- demand_runs(id, project_id, template_inputs_hash, created_by, created_at)
+-- demand_trace(id, demand_run_id, source_line_id, item_id, grade, basis,
+--              multiplier, qty_per_basis, required_qty, uom, ...)
+-- stock_movements(id, organization_id, item_id, location_from?, location_to?,
+--                 quantity, uom, movement_type, source_doc_id, created_at)
+-- stock_balances(item_id, bin_id, lot_id?, on_hand_qty NUMERIC,
+--                reserved_qty NUMERIC, quarantined_qty NUMERIC)
+-- stock_reservations(id, demand_id, balance_key, qty, state, actor, created_at)
+-- packing_units(id, project_id, parent_unit_id?, kind, label_code, state)
+-- packing_unit_lines(id, packing_unit_id, item_id, quantity, source_requirement_id)
+-- delivery_batches(id, project_id, status, planned_at, delivered_at)
+--
+-- Physical stock changes must be committed atomically with ledger movement and
+-- transaction idempotency; row locks/conditional writes required for reservation.

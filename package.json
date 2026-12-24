@@ -5,9 +5,11 @@
   "description": "Experimind Labs 3-Module Operations & Storefront Platform (Inventory, Projects, Customer Store)",
   "scripts": {
     "dev": "tsx watch server/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.json",
     "start": "tsx server/index.ts",
-    "db:init": "psql $DATABASE_URL -f server/schema.sql",
+    "start:prod": "node dist/index.js",
+    "db:init": "tsx server/init_db.ts",
     "db:seed": "tsx server/seed_real_inventory.ts",
     "test": "node --test tests/domain.test.mjs"
   },

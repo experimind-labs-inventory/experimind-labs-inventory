@@ -1,29 +1,84 @@
-# Experimind Labs Platform (v3.0 — Production Local-First)
+# Experimind Labs Platform
 
-Strictly focused 3-module platform for **Experimind Labs**:
-1. **Inventory Management** — 322 real items (`data/Assets.csv`), Grid/Table views with photos, local `/uploads` image storage, ISO Code128-B + QR Model 2 printable labels, USB & Camera Barcode/QR scanner, Serial Numbers, Bulk CSV Import/Export, and immutable row-locked PostgreSQL `stock_ledger`.
-2. **Project Management** — Dynamic Kit / Prastuti Builder (confirmed Science vs. Math & Universal Crate rules), Multi-School Quantity & Crate Engine, Cross-Project Stock Conflict Detector, Sourcing Matrix, 3-Tier Sticker Print Hub, Versioned Site Surveys, Tasks, 6-Check Packing QC, Delivery/Setup, Workshop Loans, and Budget/Revenue/Expense Tracker.
-3. **Customer Storefront & Admin Queue** — Public storefront reading from the exact same Inventory stock truth, UPI QR (`experimindlabs@upi`) + UTR checkout, Bulk Quote requests, and atomic stock deduction on Admin dispatch.
+Clean, local-first 3-module platform for **Experimind Labs** (`v3.0.0` codebase — **Platform v4** cutover from the archived legacy branch `archive/legacy-pre-v4` / tag `v1-legacy-archive`):
 
-## Quick Start (3 Steps)
+1. **Inventory Management** — 323 real catalog items from `data/Assets.csv` (all starting as *Pending Stocktake*), Grid/Table views with photos, local `/uploads` image storage, ISO Code128-B + QR Model 2 printable labels, USB & Camera Barcode/QR scanner, Serial Numbers, Purchase Requests, In-House Prep Orders, Bulk CSV Import/Export, and immutable row-locked PostgreSQL `stock_ledger`.
+2. **Project Management** — Dynamic Kit / Prastuti Builder (Science vs. Math & Universal Crate rules), Multi-School Quantity & Crate Engine, Cross-Project Stock Conflict Detector, Sourcing Matrix, 3-Tier Sticker Print Hub, Versioned Site Surveys, Tasks, 6-Check Packing QC, Delivery/Setup, Workshop Loans, and Budget/Revenue/Expense Tracker.
+3. **Customer Storefront & Admin Queue** — Public storefront reading from the exact same Inventory stock truth, UPI QR (`experimindlabs@upi`) + UTR checkout, Order Tracking, Bulk Quote requests, and atomic stock deduction on Admin dispatch.
 
-### 1. Start PostgreSQL 17
-```bash
-cp .env.example .env
-docker compose up -d
+## Repository Layout
+
+```text
+data/Assets.csv                 # 323 real Experimind Labs catalog items
+docs/reference/                 # Archived business/domain specs (Prastuti, Dynamic Builder)
+public/index.html               # Single-file SPA (Inventory, Projects, Customer Storefront)
+server/index.ts                 # Express REST API & static SPA server
+server/auth.ts                  # scrypt password hashing & HttpOnly cookie sessions
+server/domain/prastuti.ts       # Prastuti demand & crate rule engine
+server/schema.sql               # PostgreSQL 17 schema (idempotent)
+server/init_db.ts               # Cross-platform schema initializer (npm run db:init)
+server/seed_real_inventory.ts   # Idempotent admin + 323-item CSV seeder
+tests/domain.test.mjs           # Domain invariants, Code128-B, QR Model 2, scrypt tests
+docker-compose.yml              # Local PostgreSQL 17 service
+.github/workflows/ci.yml        # GitHub Actions CI (script parse, typecheck, build, test)
 ```
-*(Or point `DATABASE_URL` in `.env` to your existing local PostgreSQL 17.5 instance and run `npm run db:init`.)*
 
-### 2. Install, Seed 322 Real Items & Default Admin
+## Quick Start
+
+### 1. Configure Environment & Start PostgreSQL 17
+
+- **macOS / Linux:**
+  ```bash
+  cp .env.example .env
+  docker compose up -d
+  ```
+- **Windows PowerShell:**
+  ```powershell
+  Copy-Item .env.example .env
+  docker compose up -d
+  ```
+
+*(If using an existing local PostgreSQL 17 instance instead of Docker, set `DATABASE_URL` in `.env` accordingly.)*
+
+> **Security:** Change `ADMIN_PASSWORD` and `SESSION_SECRET` in `.env` before exposing or deploying. Never commit `.env` (it is ignored by `.gitignore`).
+
+### 2. Install, Initialize Schema & Seed Data
+
 ```bash
 npm install
+npm run db:init
 npm run db:seed
 ```
-Default Admin login: `admin@experimindlabs.com` / password from `ADMIN_PASSWORD` in `.env`.
 
-### 3. Run the Platform & Tests
+`npm run db:init` executes `server/schema.sql` cross-platform using Node/`pg` (no local `psql` binary required). `npm run db:seed` creates the default Admin (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) and seeds all **323** items from `data/Assets.csv` as *Pending Stocktake*.
+
+### 3. Run & Verify
+
 ```bash
+npm run typecheck
+npm run build
 npm test
 npm run dev
 ```
-Open **http://127.0.0.1:3100** — the header status indicator will automatically show **PostgreSQL Live**. Click **Admin Sign In** to unlock Operations write endpoints while keeping Customer Storefront public.
+
+Open **http://127.0.0.1:3100**:
+- Unauthenticated visitors land on **Customer Storefront** (`PostgreSQL Live` badge in header).
+- Click **Admin Sign In** (or any Operations write button) to unlock **Inventory** and **Projects** management.
+- For production-style execution after `npm run build`, run `npm run start:prod`.
+
+## Key API Endpoints
+
+| Area | Endpoints |
+| --- | --- |
+| Health & Auth | `GET /api/health`, `GET /api/auth/me`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/change-password` |
+| Bootstrap | `GET /api/bootstrap` (public storefront view for guests; full ops data for Admin) |
+| Inventory & Ledger | `GET/POST /api/inventory`, `PUT/DELETE /api/inventory/:sku`, `POST /api/inventory/import`, `POST /api/inventory/movements` |
+| Procurement & Prep | `POST /api/purchase-requests`, `POST /api/purchase-requests/:id/approve`, `POST /api/purchase-requests/:id/receive`, `POST /api/prep-orders`, `POST /api/prep-orders/:id/complete` |
+| Serials, Kits & Projects | `GET/POST /api/serials`, `PATCH /api/serials/:id`, `GET /api/kits`, `PUT /api/kits/:id`, `GET /api/projects`, `PUT /api/projects/:id` |
+| Storefront & Orders | `GET /api/store/catalog`, `GET/POST /api/store/orders`, `GET /api/store/orders/track`, `POST /api/store/orders/:id/utr`, `POST /api/store/orders/:id/status` |
+| Uploads | `POST /api/uploads/image` |
+
+## Documentation & Legacy History
+
+- Archived business/domain specifications (Prastuti rules, Quantity Engine, Dynamic Builder specs) are kept in [docs/reference/](docs/reference/) — see [docs/README.md](docs/README.md).
+- The previous pre-v4 codebase is safely preserved on branch `archive/legacy-pre-v4` and tag `v1-legacy-archive`.
