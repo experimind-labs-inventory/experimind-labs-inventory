@@ -30,7 +30,7 @@ The handover uses short tool-neutral root `AGENTS.md`, adapters for other coding
 
 ## Project-specific source
 
-- Original GitHub repository: https://github.com/samartha-hm/experimind-labs-inventory
+- GitHub repository: https://github.com/experimind-labs-inventory/experimind-labs-inventory
 - User-confirmed Experimind business/ERP requirements are consolidated in this handover; real product BOM, customer data and live database are NOT supplied.
 
 ## License principle

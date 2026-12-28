@@ -2,14 +2,14 @@
 
 ## Source
 
-`https://github.com/samartha-hm/experimind-labs-inventory`
+`https://github.com/experimind-labs-inventory/experimind-labs-inventory`
 
 This handover ZIP does not contain a copy of that repository. It could not be downloaded during packaging. Bring it into an IDE separately. If private, authenticate using normal GitHub credentials/SSH; never paste tokens into project docs.
 
 ## Windows setup example
 
 ```powershell
-git clone https://github.com/samartha-hm/experimind-labs-inventory.git
+git clone https://github.com/experimind-labs-inventory/experimind-labs-inventory.git
 # Extract this handover ZIP elsewhere, e.g. C:\Projects\EXPERIMIND_ERP_HANDOVER
 python C:\Projects\EXPERIMIND_ERP_HANDOVER\install_into_repo.py .\experimind-labs-inventory
 cd .\experimind-labs-inventory
