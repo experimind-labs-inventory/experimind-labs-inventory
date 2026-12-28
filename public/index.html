@@ -23,7 +23,8 @@
   </script>
   <style>
     * { box-sizing: border-box; }
-    body { background: #F8FAFC; color: #0F172A; font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+    body { background: #F8FAFC; color: #0F172A; font-family: 'Inter', system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+    html { overflow-x: hidden; }
     .tabular { font-variant-numeric: tabular-nums; }
     .nav-item.active { background: #EEF2FF; color: #4338CA; font-weight: 600; }
     .nav-item { transition: background 120ms ease, color 120ms ease; }
@@ -34,53 +35,58 @@
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col overflow-x-hidden">
   <!-- Top Header -->
-  <header class="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-2.5">
-    <div class="flex items-center gap-2.5 min-w-0">
-      <button id="mobileMenuBtn" type="button" class="lg:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100" aria-label="Toggle menu">
+  <header class="no-print sticky top-0 z-30 h-14 bg-white border-b border-slate-200 px-2 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-2.5 w-full max-w-full">
+    <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0 min-w-0">
+      <button id="mobileMenuBtn" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 shrink-0" aria-label="Toggle menu">
         <i data-lucide="menu" class="w-5 h-5"></i>
       </button>
-      <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm shrink-0">EL</div>
-      <div class="min-w-0">
+      <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">EL</div>
+      <div class="min-w-0 hidden sm:block">
         <div class="font-semibold text-sm text-slate-900 leading-tight truncate">Experimind Labs</div>
-        <div class="text-[11px] text-slate-500 leading-tight hidden sm:block">Inventory · Projects · Storefront</div>
+        <div class="text-[11px] text-slate-500 leading-tight hidden md:block">Inventory · Projects · Storefront</div>
       </div>
     </div>
 
     <!-- Mode Switcher -->
-    <div class="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 shrink-0">
-      <button id="modeOpsBtn" type="button" class="px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md transition bg-white text-slate-900 shadow-sm">Operations</button>
-      <button id="modeStoreBtn" type="button" class="px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900 flex items-center gap-1.5">
+    <div class="flex items-center bg-slate-100 p-0.5 sm:p-1 rounded-lg border border-slate-200 shrink-0">
+      <button id="modeOpsBtn" type="button" class="px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-medium rounded-md transition bg-white text-slate-900 shadow-sm flex items-center gap-1 whitespace-nowrap">
+        <i data-lucide="layout-dashboard" class="w-3.5 h-3.5 hidden sm:inline-block"></i>
+        <span class="sm:hidden">Ops</span>
+        <span class="hidden sm:inline">Operations</span>
+      </button>
+      <button id="modeStoreBtn" type="button" class="px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900 flex items-center gap-1 whitespace-nowrap">
         <i data-lucide="shopping-bag" class="w-3.5 h-3.5"></i>
-        <span>Customer Store</span>
+        <span class="sm:hidden">Store</span>
+        <span class="hidden sm:inline">Customer Store</span>
       </button>
     </div>
 
     <!-- Right Controls -->
-    <div class="flex items-center gap-2">
-      <button id="openScannerTopBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg flex items-center gap-1.5">
+    <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+      <button id="openScannerTopBtn" type="button" aria-label="Scan barcode or QR" class="p-1.5 sm:px-2.5 sm:py-1.5 text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg flex items-center gap-1.5 shrink-0 whitespace-nowrap">
         <i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i>
-        <span class="hidden sm:inline">Scan Barcode / QR</span>
+        <span class="hidden md:inline">Scan Barcode / QR</span>
       </button>
-      <button id="globalSearchBtn" type="button" class="hidden xl:flex items-center gap-2 px-3 py-1.5 text-xs text-slate-500 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg">
+      <button id="globalSearchBtn" type="button" class="hidden xl:flex items-center gap-2 px-3 py-1.5 text-xs text-slate-500 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg shrink-0 whitespace-nowrap">
         <i data-lucide="search" class="w-3.5 h-3.5"></i>
         <span>Search SKU…</span>
         <kbd class="ml-1 px-1.5 py-0.5 text-[10px] font-mono bg-white border border-slate-200 rounded">⌘K</kbd>
       </button>
-      <button id="storeCartTopBtn" type="button" class="hidden relative p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700" aria-label="Open shopping cart">
+      <button id="storeCartTopBtn" type="button" class="hidden relative p-1.5 sm:p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shrink-0" aria-label="Open shopping cart">
         <i data-lucide="shopping-cart" class="w-4 h-4"></i>
         <span id="cartCountBadge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-indigo-600 text-white text-[10px] font-semibold flex items-center justify-center">0</span>
       </button>
-      <button id="hdrProfileBtn" type="button" class="flex items-center gap-2 pl-1.5 sm:pl-2 sm:border-l border-slate-200 hover:bg-slate-50 rounded-lg pr-1.5 py-1 transition" title="Profile &amp; Account Settings">
-        <div id="hdrAvatar" class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center justify-center shrink-0">SH</div>
-        <div class="hidden md:block text-left text-xs leading-tight">
-          <div id="hdrUserName" class="text-xs font-medium text-slate-800">Samartha H M</div>
-          <div id="hdrDbStatus" class="text-[10px] text-slate-500 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>Local Preview</div>
+      <button id="hdrProfileBtn" type="button" class="hidden sm:flex items-center gap-2 pl-1.5 sm:pl-2 sm:border-l border-slate-200 hover:bg-slate-50 rounded-lg pr-1.5 py-1 transition shrink-0" title="Profile &amp; Account Settings">
+        <div id="hdrAvatar" class="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 text-xs font-semibold flex items-center justify-center shrink-0">EL</div>
+        <div class="hidden md:block text-left text-xs leading-tight whitespace-nowrap">
+          <div id="hdrUserName" class="text-xs font-medium text-slate-800">Storefront Guest</div>
+          <div id="hdrDbStatus" class="text-[10px] text-slate-500 flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>Connecting…</div>
         </div>
         <i data-lucide="chevron-down" class="hidden md:block w-3.5 h-3.5 text-slate-400"></i>
       </button>
-      <button id="hdrAuthBtn" class="hidden px-2 py-1 text-[11px] font-medium rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700">Sign In</button>
+      <button id="hdrAuthBtn" class="hidden px-2 py-1 text-[11px] font-medium rounded-md border border-slate-200 hover:bg-slate-100 text-slate-700 whitespace-nowrap shrink-0">Sign In</button>
     </div>
   </header>
 
@@ -126,30 +132,30 @@
     </aside>
 
     <!-- Main Content Viewport -->
-    <main id="mainContent" class="flex-1 min-w-0 p-3.5 sm:p-6 pb-20 lg:pb-6 max-w-7xl mx-auto w-full"></main>
+    <main id="mainContent" class="flex-1 min-w-0 p-3.5 sm:p-6 pb-24 lg:pb-6 max-w-7xl mx-auto w-full overflow-x-hidden"></main>
   </div>
 
   <!-- Mobile Bottom Navigation Bar (App-like thumb ergonomics for warehouse & field use) -->
-  <nav id="mobileBottomNav" class="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 h-14 bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-5 text-[10px] font-medium text-slate-500">
-    <button data-mb-tab="overview" class="flex flex-col items-center justify-center gap-0.5 hover:text-indigo-600"><i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>Overview</span></button>
-    <button data-mb-tab="inventory" class="flex flex-col items-center justify-center gap-0.5 hover:text-indigo-600"><i data-lucide="boxes" class="w-4 h-4"></i><span>Inventory</span></button>
-    <button id="mobileScanFab" class="flex flex-col items-center justify-center gap-0.5 text-indigo-600 font-semibold"><div class="w-8 h-8 -mt-3 rounded-full bg-indigo-600 text-white shadow flex items-center justify-center"><i data-lucide="scan-barcode" class="w-4 h-4"></i></div><span>Scan</span></button>
-    <button data-mb-tab="projects" class="flex flex-col items-center justify-center gap-0.5 hover:text-indigo-600"><i data-lucide="folder-kanban" class="w-4 h-4"></i><span>Projects</span></button>
-    <button data-mb-tab="account" class="flex flex-col items-center justify-center gap-0.5 hover:text-indigo-600"><i data-lucide="user-cog" class="w-4 h-4"></i><span>Account</span></button>
+  <nav id="mobileBottomNav" class="no-print lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-[60px] pb-[env(safe-area-inset-bottom)] bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-5 text-[10px] font-medium text-slate-600">
+    <button data-mb-tab="overview" class="flex flex-col items-center justify-center gap-1 py-1.5 leading-none hover:text-indigo-600"><i data-lucide="layout-dashboard" class="w-4 h-4"></i><span>Overview</span></button>
+    <button data-mb-tab="inventory" class="flex flex-col items-center justify-center gap-1 py-1.5 leading-none hover:text-indigo-600"><i data-lucide="boxes" class="w-4 h-4"></i><span>Inventory</span></button>
+    <button id="mobileScanFab" aria-label="Scan barcode or QR" class="flex flex-col items-center justify-center gap-0.5 py-1 leading-none text-indigo-600 font-semibold"><div class="w-7 h-7 -mt-2.5 rounded-full bg-indigo-600 text-white shadow flex items-center justify-center"><i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i></div><span>Scan</span></button>
+    <button data-mb-tab="projects" class="flex flex-col items-center justify-center gap-1 py-1.5 leading-none hover:text-indigo-600"><i data-lucide="folder-kanban" class="w-4 h-4"></i><span>Projects</span></button>
+    <button data-mb-tab="account" class="flex flex-col items-center justify-center gap-1 py-1.5 leading-none hover:text-indigo-600"><i data-lucide="user-cog" class="w-4 h-4"></i><span>Account</span></button>
   </nav>
 
   <!-- Modal Container -->
-  <div id="modalRoot" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-4"></div>
+  <div id="modalRoot" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4 overflow-y-auto"></div>
 
   <!-- Slide-out Cart Drawer -->
   <div id="cartDrawer" class="hidden fixed inset-0 z-50 flex justify-end modal-backdrop">
-    <div class="w-full max-w-md bg-white h-full shadow-2xl flex flex-col">
-      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+    <div id="cartDrawerPanel" class="w-full max-w-[100vw] sm:max-w-md bg-white h-full shadow-2xl flex flex-col overflow-hidden">
+      <div class="px-4 sm:px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0">
         <div class="font-semibold text-slate-900 flex items-center gap-2"><i data-lucide="shopping-cart" class="w-4 h-4 text-indigo-600"></i> Your Cart</div>
-        <button id="closeCartBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button id="closeCartBtn" type="button" aria-label="Close cart" class="p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
-      <div id="cartDrawerBody" class="flex-1 overflow-y-auto p-5"></div>
-      <div id="cartDrawerFooter" class="p-5 border-t border-slate-200 bg-slate-50"></div>
+      <div id="cartDrawerBody" class="flex-1 overflow-y-auto p-4 sm:p-5"></div>
+      <div id="cartDrawerFooter" class="p-4 sm:p-5 border-t border-slate-200 bg-slate-50 shrink-0"></div>
     </div>
   </div>
 
@@ -509,9 +515,10 @@ function itemThumbHtml(item, sizeClass = 'h-36') {
     return `<div class="${sizeClass} w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100">${fallback}</div>`;
   }
   return `
-    <div class="${sizeClass} w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-100 relative group cursor-pointer" data-preview-img="${esc(item.sku)}">
-      <img src="${esc(item.imageUrl)}" alt="${esc(item.name)}" loading="lazy" referrerpolicy="no-referrer" class="w-full h-full object-contain p-1.5 bg-white group-hover:scale-105 transition duration-200" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
-      <div style="display:none" class="w-full h-full flex-col items-center justify-center bg-slate-100 text-slate-400 select-none"><span class="text-lg font-bold text-slate-500">${esc(initials)}</span><span class="text-[10px] font-mono mt-0.5">${esc(item.sku)}</span></div>
+    <div class="${sizeClass} w-full overflow-hidden rounded-lg border border-slate-200 bg-slate-50 relative group cursor-pointer" data-preview-img="${esc(item.sku)}">
+      <div class="absolute inset-0 flex flex-col items-center justify-center text-slate-300 select-none pointer-events-none"><span class="text-sm font-bold text-slate-300">${esc(initials)}</span><span class="text-[9px] font-mono">${esc(item.sku)}</span></div>
+      <img src="${esc(item.imageUrl)}" alt="${esc(item.name)}" loading="lazy" referrerpolicy="no-referrer" class="relative z-10 w-full h-full object-contain p-1.5 bg-white/95 group-hover:scale-105 transition duration-200" onload="this.previousElementSibling.style.display='none';" onerror="this.style.display='none';this.nextElementSibling.style.display='flex';" />
+      <div style="display:none" class="relative z-10 w-full h-full flex-col items-center justify-center bg-slate-100 text-slate-400 select-none"><span class="text-lg font-bold text-slate-500">${esc(initials)}</span><span class="text-[10px] font-mono mt-0.5">${esc(item.sku)}</span></div>
     </div>
   `;
 }
@@ -909,10 +916,10 @@ function openScannerModal(initialMode = 'inspect') {
           <i data-lucide="${state.scannerSound ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5 text-slate-600"></i>
           <span>${state.scannerSound ? 'Sound On' : 'Muted'}</span>
         </button>
-        <button id="mCloseScan" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button id="mCloseScan" type="button" aria-label="Close scanner" class="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
     </div>
-    <div class="p-5 space-y-4">
+    <div class="p-4 sm:p-5 space-y-4">
       <!-- 6 Operation Modes -->
       <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5" id="scanModeTabs">
         ${[
@@ -930,11 +937,11 @@ function openScannerModal(initialMode = 'inspect') {
       </div>
 
       <!-- Qty Presets / Mode Context Bar -->
-      <div id="scanModeBar" class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div class="flex items-center gap-1.5 flex-wrap">
+      <div id="scanModeBar" class="${activeMode === 'inspect' ? 'hidden ' : ''}p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div id="scanQtyWrap" class="flex items-center gap-1.5 flex-wrap">
           <span class="text-[11px] font-medium text-slate-500">Step Qty:</span>
           ${[1, 5, 10, 25, 50, 100].map(q => `<button data-qty-preset="${q}" class="qty-preset-btn px-2 py-1 rounded-md border text-[11px] font-mono ${q === 1 ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'}">${q}</button>`).join('')}
-          <input id="scanQtyInput" type="number" min="1" value="1" class="w-16 px-2 py-1 border border-slate-200 rounded-md font-mono text-xs bg-white" />
+          <input id="scanQtyInput" name="scanQtyInput" aria-label="Scan step quantity" type="number" min="1" value="1" class="w-16 px-2 py-1 border border-slate-200 rounded-md font-mono text-xs bg-white" />
         </div>
         <div id="relocateInputWrap" class="hidden flex items-center gap-1.5">
           <span class="text-[11px] font-medium text-slate-500">Target Bin:</span>
@@ -950,7 +957,7 @@ function openScannerModal(initialMode = 'inspect') {
 
       <!-- USB Scanner & Manual Input + Upload Image to Decode -->
       <div class="flex flex-col sm:flex-row gap-2">
-        <input id="usbScanInput" type="text" autofocus placeholder="Scan with USB gun anywhere, or enter SKU / Serial (e.g. EL-1, SN-PSCI-001)…" class="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <input id="usbScanInput" type="text" autofocus placeholder="Scan barcode / QR, or type SKU (e.g. EL-1)" class="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
         <button id="usbScanApply" class="px-3.5 py-2 text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-lg">Scan / Apply</button>
         <label class="px-3 py-2 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg cursor-pointer flex items-center gap-1.5">
           <i data-lucide="image" class="w-3.5 h-3.5"></i> From Photo
@@ -1007,6 +1014,8 @@ function openScannerModal(initialMode = 'inspect') {
       const on = b.dataset.scanMode === activeMode;
       b.className = `scan-mode-btn px-2 py-2 text-[11px] font-medium rounded-lg border flex flex-col items-center gap-1 transition ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
     });
+    document.getElementById('scanModeBar')?.classList.toggle('hidden', activeMode === 'inspect');
+    document.getElementById('scanQtyWrap')?.classList.toggle('hidden', activeMode === 'relocate' || activeMode === 'kit_picking');
     document.getElementById('relocateInputWrap').classList.toggle('hidden', activeMode !== 'relocate');
     document.getElementById('kitPickWrap').classList.toggle('hidden', activeMode !== 'kit_picking');
     renderExtraPanel();
@@ -1283,7 +1292,13 @@ function render() {
   document.getElementById('navInvCount').textContent = state.inventory.length;
   document.getElementById('navKitCount').textContent = state.kits.length;
   document.getElementById('navProjCount').textContent = state.projects.length;
-  document.getElementById('navOrderCount').textContent = state.storeOrders.length;
+  const navOrdEl = document.getElementById('navOrderCount');
+  if (navOrdEl) {
+    navOrdEl.textContent = state.storeOrders.length;
+    navOrdEl.className = state.storeOrders.length > 0
+      ? 'text-[11px] font-mono text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded'
+      : 'text-[11px] font-mono text-slate-400';
+  }
   const catalogSum = document.getElementById('sidebarCatalogSummary');
   if (catalogSum) catalogSum.textContent = `${state.inventory.length} catalog items · ${EL_API.connected ? 'PostgreSQL' : 'Local'}`;
   const mbNav = document.getElementById('mobileBottomNav');
@@ -1291,12 +1306,16 @@ function render() {
     mbNav.classList.toggle('hidden', state.mode !== 'ops');
     mbNav.querySelectorAll('[data-mb-tab]').forEach(b => {
       const on = b.dataset.mbTab === state.tab;
-      b.className = `flex flex-col items-center justify-center gap-0.5 ${on ? 'text-indigo-600 font-semibold' : 'text-slate-500 hover:text-indigo-600'}`;
+      b.className = `flex flex-col items-center justify-center gap-1 py-1.5 leading-none ${on ? 'text-indigo-600 font-semibold' : 'text-slate-600 hover:text-indigo-600'}`;
     });
   }
   const av = document.getElementById('hdrAvatar');
   const un = document.getElementById('hdrUserName');
-  if (av) av.textContent = state.account.initials || 'SH';
+  if (av) {
+    if (EL_API.connected && !EL_API.user) av.textContent = 'EL';
+    else if (EL_API.user) av.textContent = (EL_API.user.name || 'AD').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+    else av.textContent = state.account.initials || 'SH';
+  }
   if (un && !EL_API.connected) un.textContent = state.account.name;
 
   const opsBtn = document.getElementById('modeOpsBtn');
@@ -1309,14 +1328,14 @@ function render() {
   cartBadge.classList.toggle('hidden', totalCartQty === 0);
 
   if (state.mode === 'ops') {
-    opsBtn.className = 'px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md transition bg-white text-slate-900 shadow-sm';
-    storeBtn.className = 'px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900 flex items-center gap-1.5';
+    opsBtn.className = 'px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-medium rounded-md transition bg-white text-slate-900 shadow-sm flex items-center gap-1 whitespace-nowrap';
+    storeBtn.className = 'px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900 flex items-center gap-1 whitespace-nowrap';
     sidebar.classList.remove('hidden');
     cartTop.classList.add('hidden');
     document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
   } else {
-    storeBtn.className = 'px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md transition bg-white text-indigo-700 shadow-sm flex items-center gap-1.5';
-    opsBtn.className = 'px-2.5 sm:px-3 py-1 text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900';
+    storeBtn.className = 'px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-medium rounded-md transition bg-white text-indigo-700 shadow-sm flex items-center gap-1 whitespace-nowrap';
+    opsBtn.className = 'px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900 flex items-center gap-1 whitespace-nowrap';
     sidebar.classList.add('hidden');
     cartTop.classList.remove('hidden');
   }
@@ -1587,7 +1606,7 @@ function renderOverview() {
           <button data-goto="inventory" data-sub="ledger" class="text-xs font-medium text-indigo-600 hover:text-indigo-700">Full Ledger →</button>
         </div>
         <div class="overflow-x-auto">
-          <table class="w-full text-left text-xs">
+          <table class="w-full min-w-[560px] text-left text-xs">
             <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
               <tr><th class="px-4 py-2.5 font-medium">Time</th><th class="px-4 py-2.5 font-medium">Type</th><th class="px-4 py-2.5 font-medium">Item</th><th class="px-4 py-2.5 font-medium text-right">Delta</th><th class="px-4 py-2.5 font-medium text-right">Balance</th><th class="px-4 py-2.5 font-medium">Ref / Note</th></tr>
             </thead>
@@ -1639,28 +1658,28 @@ function renderInventory() {
 
   return `
     <div class="space-y-5">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="min-w-0">
           <h1 class="text-xl font-semibold text-slate-900">Inventory Management</h1>
-          <p class="text-sm text-slate-500">Catalog, Rack &amp; Shelf Map, 6-Mode Scanner, Label Studio, Purchase &amp; Prep, and Immutable Ledger.</p>
+          <p class="text-sm text-slate-500">Catalog, Rack Map, Scanner, Label Studio, Procurement &amp; Ledger.</p>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <button id="invScanBtn" class="px-3 py-2 text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg flex items-center gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <button id="invScanBtn" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <i data-lucide="scan-barcode" class="w-3.5 h-3.5"></i> Pro Scan
           </button>
-          <button id="labelStudioBtn" class="px-3 py-2 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5">
-            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Label Studio
+          <button id="labelStudioBtn" class="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0">
+            <i data-lucide="printer" class="w-3.5 h-3.5"></i> Labels
           </button>
-          <button id="safetyStockBtn" class="px-3 py-2 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5">
+          <button id="safetyStockBtn" class="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <i data-lucide="calculator" class="w-3.5 h-3.5"></i> Safety Stock
           </button>
-          <button id="importInvCsvBtn" class="px-3 py-2 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5">
+          <button id="importInvCsvBtn" class="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i> Import
           </button>
-          <button id="exportInvCsvBtn" class="px-3 py-2 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5">
+          <button id="exportInvCsvBtn" class="px-2.5 py-1.5 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <i data-lucide="download" class="w-3.5 h-3.5"></i> Export
           </button>
-          <button id="addItemBtn" class="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5">
+          <button id="addItemBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Item
           </button>
         </div>
@@ -1678,16 +1697,16 @@ function renderInventory() {
 
       ${state.invSubTab === 'items' ? `
         <!-- Filter & Grid/Table Toggle Bar -->
-        <div class="bg-white p-3 rounded-xl border border-slate-200 flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
-          <div class="relative flex-1">
+        <div class="bg-white p-3 rounded-xl border border-slate-200 flex flex-col lg:flex-row gap-2 items-stretch lg:items-center flex-wrap">
+          <div class="relative flex-1 min-w-[200px]">
             <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
-            <input id="invSearchInput" type="text" value="${esc(state.invSearch)}" placeholder="Search by name, SKU (EL-1), rack, or category…" class="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
+            <input id="invSearchInput" type="text" value="${esc(state.invSearch)}" placeholder="Search SKU, name, rack…" class="w-full pl-9 pr-3 py-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500" />
           </div>
-          <select id="invCatSelect" class="px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-700">
+          <select id="invCatSelect" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-700 lg:max-w-[190px] truncate">
             ${categories.map(c => `<option value="${esc(c)}" ${state.invCat===c?'selected':''}>Category: ${esc(c)}</option>`).join('')}
           </select>
-          <select id="invLocSelect" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-700">
-            ${locations.map(l => `<option value="${esc(l)}" ${state.invLoc===l?'selected':''}>Rack: ${esc(l)}</option>`).join('')}
+          <select id="invLocSelect" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-700 lg:max-w-[160px] truncate">
+            ${locations.slice().sort((a,b) => a==='All' ? -1 : b==='All' ? 1 : a.localeCompare(b, undefined, { numeric: true })).map(l => `<option value="${esc(l)}" ${state.invLoc===l?'selected':''}>Rack: ${esc(/^\d+$/.test(l) ? 'Rack ' + l : l)}</option>`).join('')}
           </select>
           <select id="invSortSelect" class="px-2.5 py-2 text-xs border border-slate-200 rounded-lg bg-white text-slate-700">
             <option value="sku-asc" ${state.invSort==='sku-asc'?'selected':''}>Sort: SKU</option>
@@ -1701,7 +1720,7 @@ function renderInventory() {
             <option value="Pending" ${state.invStatus==='Pending'?'selected':''}>Pending Stocktake</option>
             <option value="Low" ${state.invStatus==='Low'?'selected':''}>Low Stock</option>
           </select>
-          <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 self-start md:self-auto">
+          <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 self-start lg:self-auto shrink-0">
             <button id="viewGridBtn" type="button" class="px-2.5 py-1.5 text-xs rounded-md flex items-center gap-1 ${state.invViewMode==='grid'?'bg-white text-slate-900 shadow-sm font-medium':'text-slate-500'}"><i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Grid</button>
             <button id="viewTableBtn" type="button" class="px-2.5 py-1.5 text-xs rounded-md flex items-center gap-1 ${state.invViewMode==='table'?'bg-white text-slate-900 shadow-sm font-medium':'text-slate-500'}"><i data-lucide="list" class="w-3.5 h-3.5"></i> Table</button>
           </div>
@@ -1709,25 +1728,33 @@ function renderInventory() {
 
         ${state.invViewMode === 'grid' ? `
           <!-- GRID VIEW WITH ITEM PHOTOS, HEALTH BAR, UNIT COST, INLINE STEPPER & QUICK RELOCATE -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          ${pageItems.length === 0 ? `
+            <div class="bg-white rounded-xl border border-slate-200 p-10 text-center space-y-2 text-xs text-slate-500">
+              <div class="font-semibold text-sm text-slate-800">${state.inventory.length === 0 ? 'Sign in as Operations Admin to view Inventory' : 'No items match your current filters'}</div>
+              <p>${state.inventory.length === 0 ? 'Internal warehouse inventory is protected from public access.' : 'Try clearing the search query or selecting All categories / racks.'}</p>
+            </div>
+          ` : `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
             ${pageItems.map(item => {
               const avail = getAvailable(item);
               const isZero = item.stockVerified && avail === 0;
               const isLow = item.stockVerified && avail <= item.minStock;
               const pct = item.stockVerified ? Math.min(100, Math.round((avail / Math.max(1, item.minStock * 3)) * 100)) : 0;
               const costStr = item.unitPrice != null ? '₹' + Number(item.unitPrice).toLocaleString('en-IN') : '—';
+              const rawLoc = item.location || 'Main Store';
+              const locDisp = /^\d+(\s*·|$)/.test(rawLoc) ? 'Rack ' + rawLoc : rawLoc;
               return `
-                <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-col justify-between gap-2.5 hover:border-indigo-300 hover:shadow-xs transition">
-                  <div class="space-y-2">
+                <div class="min-w-0 bg-white rounded-xl border border-slate-200 p-3 flex flex-col justify-between gap-2.5 hover:border-indigo-300 hover:shadow-xs transition">
+                  <div class="space-y-2 min-w-0">
                     ${itemThumbHtml(item, 'h-36')}
-                    <div>
+                    <div class="min-w-0">
                       <div class="flex items-center justify-between gap-1">
-                        <span class="font-mono text-[11px] font-semibold text-indigo-700">${esc(item.sku)}</span>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 truncate max-w-[120px]">${esc(item.category)}</span>
+                        <span class="font-mono text-[11px] font-semibold text-indigo-700 shrink-0">${esc(item.sku)}</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 truncate max-w-[125px]">${esc(item.category)}</span>
                       </div>
-                      <button data-detail-sku="${esc(item.sku)}" class="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600 mt-1 line-clamp-1 w-full" title="Click for full item details">${esc(item.name)}</button>
+                      <button data-detail-sku="${esc(item.sku)}" class="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600 mt-1 line-clamp-1 w-full" title="${esc(item.name)}">${esc(item.name)}</button>
                       <div class="flex items-center justify-between gap-1 mt-0.5">
-                        <span class="text-[11px] text-slate-500 truncate">${esc(item.location)}</span>
+                        <span class="text-[11px] text-slate-500 truncate">${esc(locDisp)}</span>
                         <button data-relocate-sku="${esc(item.sku)}" class="text-[10px] text-indigo-600 hover:underline shrink-0" title="Quick Relocate Rack/Shelf/Box">Relocate</button>
                       </div>
                     </div>
@@ -1735,9 +1762,9 @@ function renderInventory() {
                   <div class="pt-2 border-t border-slate-100 space-y-2">
                     ${item.stockVerified ? `
                       <div class="space-y-1">
-                        <div class="flex items-center justify-between text-xs">
+                        <div class="flex items-center justify-between text-xs gap-1">
                           <span class="font-mono font-semibold ${isZero ? 'text-rose-600' : isLow ? 'text-amber-600' : 'text-teal-700'}">${avail} avail <span class="text-slate-400 font-normal">/ ${item.onHand}</span></span>
-                          <span class="text-[10px] font-mono text-slate-500">Min ${item.minStock} · ${costStr}</span>
+                          <span class="text-[10px] font-mono text-slate-500 whitespace-nowrap">Min ${item.minStock} · ${costStr}</span>
                         </div>
                         <div class="h-1.5 rounded-full bg-slate-100 overflow-hidden">
                           <div class="h-full rounded-full ${isZero ? 'bg-rose-500' : isLow ? 'bg-amber-500' : 'bg-teal-500'}" style="width:${Math.max(4, pct)}%"></div>
@@ -1749,30 +1776,32 @@ function renderInventory() {
                         <span class="text-[10px] font-mono text-slate-500">${costStr}</span>
                       </div>
                     `}
-                    <!-- Inline Quick Stock Stepper (- [qty] +) -->
-                    <div class="flex items-center justify-between gap-1.5">
-                      <div class="flex items-center gap-1">
-                        <button data-qstep-dec="${esc(item.sku)}" class="w-6 h-6 rounded border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center" title="Quick Deduct Stock">−</button>
-                        <input data-qstep-val="${esc(item.sku)}" type="number" min="1" value="1" class="w-10 h-6 text-center text-[11px] font-mono border border-slate-200 rounded bg-white" title="Quick adjustment step quantity" />
-                        <button data-qstep-inc="${esc(item.sku)}" class="w-6 h-6 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center" title="Quick Add Stock">+</button>
+                    <!-- Inline Quick Stock Stepper + Actions (wrapped safely so cards never clip) -->
+                    <div class="space-y-1.5">
+                      <div class="flex items-center justify-between gap-1.5">
+                        <div class="flex items-center gap-1">
+                          <button data-qstep-dec="${esc(item.sku)}" class="w-6 h-6 rounded border border-slate-200 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center" title="Quick Deduct Stock">−</button>
+                          <input id="qstep-${esc(item.sku)}" name="qstep-${esc(item.sku)}" aria-label="Step quantity for ${esc(item.sku)}" data-qstep-val="${esc(item.sku)}" type="number" min="1" value="1" class="w-11 h-6 text-center text-[11px] font-mono border border-slate-200 rounded bg-white" title="Quick adjustment step quantity" />
+                          <button data-qstep-inc="${esc(item.sku)}" class="w-6 h-6 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center justify-center" title="Quick Add Stock">+</button>
+                        </div>
+                        <button data-move-sku="${esc(item.sku)}" class="px-2.5 py-1 text-[10px] font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded whitespace-nowrap" title="Stock In / Out with reason & reference">Adjust</button>
                       </div>
-                      <div class="flex items-center gap-1">
-                        <button data-move-sku="${esc(item.sku)}" class="px-2 py-1 text-[10px] font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded" title="Stock In / Out with reason & reference">Adjust</button>
-                        <button data-qr-sku="${esc(item.sku)}" class="px-2 py-1 text-[10px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded" title="Print QR / Barcode Label">Label</button>
-                        <button data-edit-sku="${esc(item.sku)}" class="px-2 py-1 text-[10px] font-medium border border-slate-200 hover:bg-slate-50 text-slate-700 rounded" title="Edit Item">Edit</button>
-                        <button data-delete-sku="${esc(item.sku)}" class="p-1 text-[10px] font-medium border border-rose-200 hover:bg-rose-50 text-rose-600 rounded" title="Delete Item"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                      <div class="flex items-center justify-end gap-1.5">
+                        <button data-qr-sku="${esc(item.sku)}" class="flex-1 py-1 text-[10px] font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 rounded" title="Print QR / Barcode Label">Label</button>
+                        <button data-edit-sku="${esc(item.sku)}" class="flex-1 py-1 text-[10px] font-medium border border-slate-200 hover:bg-slate-50 text-slate-700 rounded" title="Edit Item">Edit</button>
+                        <button data-delete-sku="${esc(item.sku)}" aria-label="Delete ${esc(item.sku)}" class="p-1.5 text-[10px] font-medium border border-rose-200 hover:bg-rose-50 text-rose-600 rounded shrink-0" title="Delete Item"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
                       </div>
                     </div>
                   </div>
                 </div>
               `;
             }).join('')}
-          </div>
+          </div>`}
         ` : `
           <!-- TABLE VIEW -->
           <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <div class="overflow-x-auto">
-              <table class="w-full text-left text-xs">
+              <table class="w-full min-w-[780px] text-left text-xs">
                 <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
                   <tr>
                     <th class="px-4 py-2.5 font-medium">Item</th>
@@ -1785,9 +1814,11 @@ function renderInventory() {
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
-                  ${pageItems.map(item => {
+                  ${pageItems.length === 0 ? `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">${state.inventory.length === 0 ? 'Sign in as Operations Admin to view Inventory items.' : 'No items match your current filters.'}</td></tr>` : pageItems.map(item => {
                     const avail = getAvailable(item);
                     const isLow = item.stockVerified && avail <= item.minStock;
+                    const rawLoc = item.location || 'Main Store';
+                    const locDisp = /^\d+(\s*·|$)/.test(rawLoc) ? 'Rack ' + rawLoc : rawLoc;
                     return `
                       <tr class="hover:bg-slate-50/70">
                         <td class="px-4 py-2.5">
@@ -1795,13 +1826,13 @@ function renderInventory() {
                             <div class="w-9 h-9 shrink-0">${itemThumbHtml(item, 'h-9')}</div>
                             <div>
                               <div class="font-medium text-slate-900">${esc(item.name)}</div>
-                              ${item.description ? `<div class="text-[11px] text-slate-500 truncate max-w-xs">${esc(item.description)}</div>` : ''}
+                              ${item.description && item.description.trim() !== item.name.trim() ? `<div class="text-[11px] text-slate-500 truncate max-w-xs">${esc(item.description)}</div>` : ''}
                             </div>
                           </div>
                         </td>
                         <td class="px-4 py-2.5 font-mono text-slate-600 whitespace-nowrap">${esc(item.sku)}</td>
                         <td class="px-4 py-2.5 text-slate-600 whitespace-nowrap">${esc(item.category)}</td>
-                        <td class="px-4 py-2.5 text-slate-500 whitespace-nowrap">${esc(item.location)}</td>
+                        <td class="px-4 py-2.5 text-slate-500 whitespace-nowrap">${esc(locDisp)}</td>
                         <td class="px-4 py-2.5 text-right font-mono">${item.stockVerified ? `${item.onHand} ${esc(item.unit)}` : '<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 font-sans text-[10px]">Pending</span>'}</td>
                         <td class="px-4 py-2.5 text-right font-mono font-semibold ${isLow ? 'text-rose-600' : 'text-teal-700'}">${item.stockVerified ? avail : '—'}</td>
                         <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
@@ -1823,9 +1854,9 @@ function renderInventory() {
         <div class="bg-white px-4 py-3 rounded-xl border border-slate-200 flex items-center justify-between text-xs text-slate-600">
           <span>Showing ${filtered.length ? (state.invPage-1)*perPage + 1 : 0}–${Math.min(state.invPage*perPage, filtered.length)} of ${filtered.length} items</span>
           <div class="flex items-center gap-1.5">
-            <button id="invPrevPage" ${state.invPage<=1?'disabled':''} class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40">Prev</button>
-            <span class="px-2 font-mono">${state.invPage} / ${totalPages}</span>
-            <button id="invNextPage" ${state.invPage>=totalPages?'disabled':''} class="px-2.5 py-1 rounded border border-slate-200 bg-white disabled:opacity-40">Next</button>
+            <button id="invPrevPage" ${state.invPage<=1?'disabled':''} class="px-2.5 py-1 rounded border border-slate-200 bg-white text-slate-700 disabled:opacity-50 disabled:text-slate-400">Prev</button>
+            <span class="px-2 font-mono">${filtered.length ? `${state.invPage} / ${totalPages}` : '0 / 0'}</span>
+            <button id="invNextPage" ${state.invPage>=totalPages || !filtered.length?'disabled':''} class="px-2.5 py-1 rounded border border-slate-200 bg-white text-slate-700 disabled:opacity-50 disabled:text-slate-400">Next</button>
           </div>
         </div>
       ` : state.invSubTab === 'racks' ? renderRackMapTab() : state.invSubTab === 'serials' ? renderSerialsTab() : state.invSubTab === 'stocktake' ? renderStocktakeTab() : state.invSubTab === 'procurement' ? renderProcurementPrepTab() : renderLedgerTab()}
@@ -1846,7 +1877,7 @@ function renderRackMapTab() {
     }
     if (groups[rack].sample.length < 4) groups[rack].sample.push(it);
   });
-  const list = Object.values(groups).sort((a, b) => b.total - a.total);
+  const list = Object.values(groups).sort((a, b) => a.rack.localeCompare(b.rack, undefined, { numeric: true }));
   return `
     <div class="space-y-4">
       <div class="flex items-center justify-between">
@@ -1856,25 +1887,30 @@ function renderRackMapTab() {
         </div>
         <span class="text-xs font-mono text-slate-500">${list.length} physical zones</span>
       </div>
+      ${list.length === 0 ? `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">No physical storage zones available yet. Sign in as Operations Admin or add inventory items with rack locations.</div>` : `
       <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        ${list.map(g => `
+        ${list.map(g => {
+          const rackLabel = /^\d+$/.test(g.rack) ? `Rack ${g.rack}` : g.rack;
+          const extra = Math.max(0, g.total - g.sample.length);
+          return `
           <div data-jump-rack="${esc(g.rack)}" class="bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-sm transition p-4 cursor-pointer space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center"><i data-lucide="map-pin" class="w-4 h-4"></i></div>
-                <div>
-                  <div class="text-sm font-semibold text-slate-900">${esc(g.rack)}</div>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 min-w-0">
+                <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i data-lucide="map-pin" class="w-4 h-4"></i></div>
+                <div class="min-w-0">
+                  <div class="text-sm font-semibold text-slate-900 truncate">${esc(rackLabel)}</div>
                   <div class="text-[11px] text-slate-500">${g.total} SKUs · ${g.verified} verified</div>
                 </div>
               </div>
-              ${g.low > 0 ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-rose-50 text-rose-700">${g.low} low</span>` : `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-slate-100 text-slate-600">OK</span>`}
+              ${g.low > 0 ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-rose-50 text-rose-700 shrink-0">${g.low} low</span>` : g.verified === 0 ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-700 shrink-0">Pending</span>` : `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-teal-50 text-teal-700 shrink-0">OK</span>`}
             </div>
             <div class="flex flex-wrap gap-1.5">
               ${g.sample.map(it => `<span class="px-2 py-0.5 text-[10px] rounded bg-slate-50 border border-slate-200 text-slate-600 truncate max-w-[140px]"><span class="font-mono text-indigo-600">${esc(it.sku)}</span> ${esc(it.name)}</span>`).join('')}
+              ${extra > 0 ? `<span class="px-2 py-0.5 text-[10px] font-medium rounded bg-indigo-50 text-indigo-700">+${extra} more</span>` : ''}
             </div>
-          </div>
-        `).join('')}
-      </div>
+          </div>`;
+        }).join('')}
+      </div>`}
     </div>`;
 }
 
@@ -1888,10 +1924,10 @@ function renderProcurementPrepTab() {
             <h2 class="text-sm font-semibold text-slate-900">Purchase Requests &amp; Goods Receipt</h2>
             <p class="text-[11px] text-slate-500">Shortage → Approve → Receive Goods (updates Stock Ledger atomically).</p>
           </div>
-          <button id="newPrBtn" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700">+ New PR</button>
+          <button id="newPrBtn" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 whitespace-nowrap shrink-0">+ New PR</button>
         </div>
         <div class="divide-y divide-slate-100 text-xs">
-          ${state.purchaseRequests.map(pr => `
+          ${state.purchaseRequests.length === 0 ? `<div class="p-6 text-center text-slate-400">No purchase requests yet. Click <b>+ New PR</b> to request replenishment.</div>` : state.purchaseRequests.map(pr => `
             <div class="p-3.5 flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
@@ -1918,10 +1954,10 @@ function renderProcurementPrepTab() {
             <h2 class="text-sm font-semibold text-slate-900">In-House Preparation Orders</h2>
             <p class="text-[11px] text-slate-500">Laser cut, 3D print, chemical prep &amp; charts → finished stock item.</p>
           </div>
-          <button id="newPrepBtn" class="px-2.5 py-1.5 text-xs font-medium bg-slate-900 text-white rounded-lg hover:bg-slate-800">+ New Prep</button>
+          <button id="newPrepBtn" class="px-2.5 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 whitespace-nowrap shrink-0">+ New Prep</button>
         </div>
         <div class="divide-y divide-slate-100 text-xs">
-          ${state.prepOrders.map(po => `
+          ${state.prepOrders.length === 0 ? `<div class="p-6 text-center text-slate-400">No in-house prep orders yet. Click <b>+ New Prep</b> to schedule fabrication.</div>` : state.prepOrders.map(po => `
             <div class="p-3.5 flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <div class="flex items-center gap-2">
@@ -1958,7 +1994,7 @@ function renderSerialsTab() {
             <tr><th class="px-4 py-2.5 font-medium">Serial Number</th><th class="px-4 py-2.5 font-medium">Item</th><th class="px-4 py-2.5 font-medium">Location / Assignment</th><th class="px-4 py-2.5 font-medium">Status</th><th class="px-4 py-2.5 font-medium text-right">Label</th></tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${state.serialNumbers.map(s => `
+            ${state.serialNumbers.length === 0 ? `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">No serial numbers registered yet. Click <b>+ Generate Serial</b> to assign serial codes to kits or tools.</td></tr>` : state.serialNumbers.map(s => `
               <tr>
                 <td class="px-4 py-2.5 font-mono font-semibold text-indigo-700">${esc(s.serial)}</td>
                 <td class="px-4 py-2.5 font-medium text-slate-900">${esc(s.itemName)} <span class="font-mono text-slate-400">${esc(s.sku)}</span></td>
@@ -1993,7 +2029,7 @@ function renderStocktakeTab() {
         </div>
         <div class="flex flex-wrap items-center gap-2">
           <input id="stocktakeSearchInput" type="text" value="${esc(state.stocktakeSearch)}" placeholder="Filter SKU, name, rack…" class="px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600" />
-          <button id="postStocktakeBtn" ${enteredCount === 0 ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-medium bg-teal-600 hover:bg-teal-700 disabled:opacity-40 text-white rounded-lg">Review & Post Count (${enteredCount})</button>
+          <button id="postStocktakeBtn" ${enteredCount === 0 ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-medium bg-teal-600 hover:bg-teal-700 disabled:bg-slate-200 disabled:text-slate-500 text-white rounded-lg">Review & Post Count (${enteredCount})</button>
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -2002,7 +2038,7 @@ function renderStocktakeTab() {
             <tr><th class="px-4 py-2.5 font-medium">SKU</th><th class="px-4 py-2.5 font-medium">Item</th><th class="px-4 py-2.5 font-medium">Location</th><th class="px-4 py-2.5 font-medium text-right">System</th><th class="px-4 py-2.5 font-medium text-right">Physical Count</th></tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${candidates.map(item => `
+            ${candidates.length === 0 ? `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">${state.inventory.length === 0 ? 'Sign in as Operations Admin to load items for stocktake.' : 'No items match your stocktake filter.'}</td></tr>` : candidates.map(item => `
               <tr>
                 <td class="px-4 py-2.5 font-mono text-slate-600">${esc(item.sku)}</td>
                 <td class="px-4 py-2.5 font-medium text-slate-900">${esc(item.name)}</td>
@@ -2031,7 +2067,7 @@ function renderLedgerTab() {
             <tr><th class="px-4 py-2.5 font-medium">ID</th><th class="px-4 py-2.5 font-medium">Timestamp</th><th class="px-4 py-2.5 font-medium">Type</th><th class="px-4 py-2.5 font-medium">Item</th><th class="px-4 py-2.5 font-medium text-right">Delta</th><th class="px-4 py-2.5 font-medium text-right">After</th><th class="px-4 py-2.5 font-medium">Reference</th></tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
-            ${state.stockLedger.map(m => `
+            ${state.stockLedger.length === 0 ? `<tr><td colspan="7" class="px-4 py-8 text-center text-slate-400">No stock movements logged yet. Adjustments, scans, stocktakes, and order dispatches appear here automatically.</td></tr>` : state.stockLedger.map(m => `
               <tr>
                 <td class="px-4 py-2.5 font-mono text-slate-400">${esc(m.id)}</td>
                 <td class="px-4 py-2.5 font-mono text-slate-500 whitespace-nowrap">${esc(m.ts)}</td>
@@ -2067,9 +2103,9 @@ function renderKitBuilder() {
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h1 class="text-xl font-semibold text-slate-900">Dynamic Kit & Prastuti Builder</h1>
-          <p class="text-sm text-slate-500">Build and version STEM kits inside the ERP, linked directly to your 323 real items.</p>
+          <p class="text-sm text-slate-500">Build and version STEM kits inside the ERP${state.inventory.length ? `, linked directly to your ${state.inventory.length} catalog items.` : ', linked directly to your live inventory catalog.'}</p>
         </div>
-        <button id="newKitBtn" class="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 self-start"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Create New Kit</button>
+        <button id="newKitBtn" class="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 self-start whitespace-nowrap shrink-0"><i data-lucide="plus" class="w-3.5 h-3.5"></i> Create New Kit</button>
       </div>
       <div class="grid lg:grid-cols-12 gap-5">
         <div class="lg:col-span-4 space-y-2.5">
@@ -2077,21 +2113,21 @@ function renderKitBuilder() {
             <button data-select-kit="${k.id}" class="w-full text-left p-4 rounded-xl border transition ${k.id === kit.id ? 'bg-indigo-50/60 border-indigo-300 ring-1 ring-indigo-200' : 'bg-white border-slate-200 hover:border-slate-300'}">
               <div class="flex items-center justify-between gap-2">
                 <span class="font-semibold text-sm text-slate-900">${esc(k.name)}</span>
-                <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full ${k.status==='Published'?'bg-teal-50 text-teal-700':'bg-amber-50 text-amber-700'}">v${k.version} · ${k.status}</span>
+                <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full whitespace-nowrap shrink-0 ${k.status==='Published'?'bg-teal-50 text-teal-700':'bg-amber-50 text-amber-700'}">v${k.version} · ${k.status}</span>
               </div>
               <p class="mt-1 text-xs text-slate-500 line-clamp-2">${esc(k.description)}</p>
             </button>
           `).join('')}
         </div>
-        <div class="lg:col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden">
-          <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div class="flex items-center gap-2"><h2 class="text-base font-semibold text-slate-900">${esc(kit.name)}</h2><span class="px-2 py-0.5 text-[11px] font-mono rounded bg-slate-100 text-slate-700">v${kit.version}</span></div>
+        <div class="lg:col-span-8 bg-white rounded-xl border border-slate-200 overflow-hidden min-w-0">
+          <div class="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2 flex-wrap"><h2 class="text-base font-semibold text-slate-900">${esc(kit.name)}</h2><span class="px-2 py-0.5 text-[11px] font-mono rounded bg-slate-100 text-slate-700">v${kit.version}</span></div>
               <p class="text-xs text-slate-500 mt-0.5">${esc(kit.description)}</p>
             </div>
-            <div class="flex gap-2">
-              <button id="addSubjectBtn" class="px-2.5 py-1.5 text-xs font-medium border border-slate-200 hover:bg-slate-50 rounded-lg">+ Subject</button>
-              <button id="publishKitBtn" class="px-3 py-1.5 text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white rounded-lg">Publish v${kit.version + 1}</button>
+            <div class="flex gap-2 shrink-0">
+              <button id="addSubjectBtn" class="px-2.5 py-1.5 text-xs font-medium border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap shrink-0">+ Subject</button>
+              <button id="publishKitBtn" class="px-3 py-1.5 text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white rounded-lg whitespace-nowrap shrink-0">${kit.status === 'Draft' ? `Publish v${kit.version}` : `Publish v${kit.version + 1}`}</button>
             </div>
           </div>
           <div class="px-4 border-b border-slate-200 flex gap-5 text-xs">
@@ -2105,7 +2141,7 @@ function renderKitBuilder() {
               kit.subjects.map(sub => `
                 <div class="border border-slate-200 rounded-lg overflow-hidden">
                   <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                    <div class="font-semibold text-xs text-slate-800 flex items-center gap-2"><span>${esc(sub.name)}</span><span class="text-[10px] font-normal px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-500">${sub.hasCommonCrate ? 'Has Grade Common Crates' : 'No Common Crate'}</span></div>
+                    <div class="font-semibold text-xs text-slate-800 flex items-center gap-2 flex-wrap"><span>${esc(sub.name)}</span><span class="text-[10px] font-normal px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-500">${sub.hasCommonCrate ? 'Has Grade Common Crates' : 'No Grade Common Crates'}</span></div>
                     <button data-add-grade="${sub.id}" class="text-[11px] font-medium text-indigo-600">+ Add Grade</button>
                   </div>
                   <div class="p-3 space-y-3">
@@ -2115,7 +2151,7 @@ function renderKitBuilder() {
                         ${g.activities.map(act => `
                           <div class="bg-slate-50/80 border border-slate-200/80 rounded-lg p-2.5">
                             <div class="flex items-center justify-between"><div class="text-xs font-medium text-slate-900"><span class="font-mono text-indigo-600 mr-1.5">${esc(act.code)}</span>${esc(act.name)}</div><button data-add-mat="${sub.id}:${g.id}:${act.id}" class="text-[11px] text-slate-600 hover:text-indigo-600">+ Material</button></div>
-                            <div class="mt-2 flex flex-wrap gap-1.5">${act.materials.map(m => `<span class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-white border border-slate-200 rounded-md text-slate-700"><span class="font-mono text-slate-400">${esc(m.sku)}</span> ${esc(m.name)} <b class="font-mono text-indigo-700">×${m.qty}</b></span>`).join('')}</div>
+                            <div class="mt-2 flex flex-wrap gap-1.5">${act.materials.map(m => `<span class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-white border border-slate-200 rounded-md text-slate-700"><span class="font-mono text-slate-500">${esc(m.sku)}</span> ${esc(m.name)} <b class="font-mono text-indigo-700">×${m.qty}</b></span>`).join('')}</div>
                           </div>
                         `).join('')}
                       </div>
@@ -2136,7 +2172,7 @@ function renderKitBuilder() {
                   `).join('')}
                 </div>
               `)).join('')}
-            ` : `
+            ` : (kit.subjects.some(s => s.hasCommonCrate) || (kit.universalCrate && kit.universalCrate.length) || /prastuti/i.test(kit.name)) ? `
               <div class="p-3 rounded-lg bg-teal-50 border border-teal-200 text-xs text-teal-900 space-y-1">
                 <div class="font-semibold">Confirmed Prastuti Crate Rules</div>
                 <div>• <b>Science Common Crates:</b> 1 per grade-specific Science set (0 for Math).</div>
@@ -2146,6 +2182,11 @@ function renderKitBuilder() {
                 <div class="border border-slate-200 rounded-lg p-3"><div class="text-xs font-semibold text-slate-800 mb-2">${esc(g.name)} Science Common Crate</div><div class="flex flex-wrap gap-1.5">${(g.commonCrate || []).map(m => `<span class="px-2 py-1 text-[11px] bg-slate-50 border border-slate-200 rounded">${esc(m.name)} <b class="font-mono text-indigo-700">×${m.qty}</b></span>`).join('')}</div></div>
               `)).join('')}
               <div class="border border-indigo-200 bg-indigo-50/30 rounded-lg p-3"><div class="text-xs font-semibold text-indigo-900 mb-2">Universal Crate (×1 per Complete G8–10 Science Set)</div><div class="flex flex-wrap gap-1.5">${(kit.universalCrate || []).map(m => `<span class="px-2 py-1 text-[11px] bg-white border border-indigo-200 rounded">${esc(m.name)} <b class="font-mono text-indigo-700">×${m.qty}</b></span>`).join('')}</div></div>
+            ` : `
+              <div class="p-6 text-center rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-500">
+                <div class="font-semibold text-slate-700 mb-1">Not applicable for standalone DIY kits</div>
+                <div>Common &amp; Universal crates only apply to multi-grade Prastuti lab sets with shared grade-level crates.</div>
+              </div>
             `}
           </div>
         </div>
@@ -2472,7 +2513,7 @@ function renderStoreAdmin() {
             <input id="saCatalogSearch" type="text" value="${esc(state.saCatalogSearch)}" placeholder="Search any catalog SKU or item name to publish to Customer Store…" class="flex-1 text-xs focus:outline-none" />
           </div>
           <div class="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
-            ${publishable.map(item => `<div class="px-4 py-3 flex items-center justify-between gap-3"><div><div class="font-medium text-slate-900">${esc(item.name)} <span class="font-mono text-slate-400">${esc(item.sku)}</span></div><div class="text-slate-500">${item.stockVerified ? `Available: <b class="font-mono">${getAvailable(item)}</b>` : '<span class="text-amber-600">Pending Stocktake</span>'} · Store Price: <b class="font-mono">${formatINR(item.storePrice || 250)}</b></div></div><button data-toggle-pub="${esc(item.sku)}" class="px-3 py-1.5 rounded-lg font-medium ${item.storefrontPublished ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${item.storefrontPublished ? '✓ Published' : 'Publish to Store'}</button></div>`).join('')}
+            ${publishable.length === 0 ? `<div class="p-8 text-center text-slate-400">${state.inventory.length === 0 ? 'Sign in as Operations Admin to manage published storefront products.' : 'No catalog items match your search.'}</div>` : publishable.map(item => `<div class="px-4 py-3 flex items-center justify-between gap-3"><div><div class="font-medium text-slate-900">${esc(item.name)} <span class="font-mono text-slate-400">${esc(item.sku)}</span></div><div class="text-slate-500">${item.stockVerified ? `Available: <b class="font-mono">${getAvailable(item)}</b>` : '<span class="text-amber-600">Pending Stocktake</span>'} · Store Price: <b class="font-mono">${formatINR(item.storePrice || 250)}</b></div></div><button data-toggle-pub="${esc(item.sku)}" class="px-3 py-1.5 rounded-lg font-medium whitespace-nowrap shrink-0 ${item.storefrontPublished ? 'bg-teal-50 text-teal-700 border border-teal-200' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">${item.storefrontPublished ? '✓ Published' : 'Publish to Store'}</button></div>`).join('')}
           </div>
         </div>
       `}
@@ -2489,52 +2530,73 @@ function renderCustomerStorefront() {
 
   return `
     <div class="space-y-6">
-      <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div class="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div><span class="text-[10px] font-semibold uppercase tracking-wider text-indigo-600">Experimind Labs Official Store</span><h1 class="text-xl font-bold text-slate-900">STEM Kits, Electronics &amp; Lab Gear</h1><p class="text-xs text-slate-500 mt-0.5">Live warehouse stock · Instant UPI QR checkout · Order tracking</p></div>
-        <div class="flex gap-2">
-          <button data-sf-view="catalog" class="px-3 py-1.5 text-xs font-medium rounded-lg ${state.storeFrontView==='catalog'?'bg-indigo-600 text-white':'bg-slate-100 text-slate-700'}">Catalog</button>
-          <button data-sf-view="track" class="px-3 py-1.5 text-xs font-medium rounded-lg ${state.storeFrontView==='track'?'bg-indigo-600 text-white':'bg-slate-100 text-slate-700'}">Track Order</button>
-          
+        <div class="flex flex-wrap gap-2 shrink-0">
+          <button data-sf-view="catalog" class="px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap ${state.storeFrontView==='catalog'?'bg-indigo-600 text-white':'bg-slate-100 text-slate-700 hover:bg-slate-200'}">Catalog</button>
+          <button data-sf-view="track" class="px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap ${state.storeFrontView==='track'?'bg-indigo-600 text-white':'bg-slate-100 text-slate-700 hover:bg-slate-200'}">Track Order</button>
+          <button data-sf-view="quote" class="px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap ${state.storeFrontView==='quote'?'bg-indigo-600 text-white':'bg-slate-100 text-slate-700 hover:bg-slate-200'}">Bulk Quote</button>
         </div>
       </div>
 
       ${state.storeFrontView === 'catalog' ? `
         <div class="flex flex-col sm:flex-row gap-2.5">
           <input id="sfSearchInput" type="text" value="${esc(state.storeSearch)}" placeholder="Search STEM kits, Prastuti, DIY kits…" class="flex-1 px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-indigo-500"/>
-          <div class="flex flex-wrap gap-1.5">${cats.map(c => `<button data-sf-cat="${esc(c)}" class="px-3 py-2 text-xs font-medium rounded-lg border ${state.storeCat===c?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-600 border-slate-200'}">${esc(c)}</button>`).join('')}</div>
+          ${cats.length > 1 ? `<div class="flex flex-wrap gap-1.5">${cats.map(c => `<button data-sf-cat="${esc(c)}" class="px-3 py-2 text-xs font-medium rounded-lg border ${state.storeCat===c?'bg-slate-900 text-white border-slate-900':'bg-white text-slate-600 border-slate-200'}">${esc(c)}</button>`).join('')}</div>` : ''}
         </div>
         <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           ${visible.length === 0 ? `
-            <div class="sm:col-span-2 lg:col-span-3 bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500 space-y-2">
-              <div class="font-semibold text-slate-800 text-sm">No published storefront items match the current view.</div>
-              <p>Sign in as Operations Admin → go to <b>Store &amp; Orders → Published Catalog</b> (or check <b>Visible in Storefront</b> when adding/editing a verified item) to publish items to the store.</p>
+            <div class="sm:col-span-2 lg:col-span-3 bg-white rounded-xl border border-slate-200 p-8 sm:p-10 text-center text-xs text-slate-500 space-y-3">
+              <div class="w-10 h-10 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto"><i data-lucide="shopping-bag" class="w-5 h-5"></i></div>
+              <div class="font-semibold text-slate-800 text-sm">${products.length === 0 ? 'Catalog Coming Soon' : 'No products match your search'}</div>
+              <p class="max-w-md mx-auto">${products.length === 0 ? 'Our online store is being stocked with verified kits and electronics. Planning a school or lab deployment? Request a custom quote below.' : 'Try a different keyword or clear the search box to browse all available items.'}</p>
+              ${products.length === 0 ? `<button data-sf-view="quote" class="px-4 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg inline-flex items-center gap-1.5">Request Bulk Quote</button>` : ''}
             </div>
           ` : visible.map(p => {
             const avail = getAvailable(p);
             return `
-              <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 hover:border-indigo-300 transition">
+              <div class="bg-white rounded-xl border border-slate-200 p-4 flex flex-col justify-between gap-4 hover:border-indigo-300 transition min-w-0">
                 <div class="space-y-3">
                   ${itemThumbHtml(p, 'h-40')}
-                  <div class="flex items-center justify-between"><span class="px-2 py-0.5 text-[10px] font-semibold rounded bg-indigo-50 text-indigo-700">${esc(p.category)}</span><span class="text-[11px] font-medium ${!p.stockVerified ? 'text-amber-600' : avail > 0 ? 'text-teal-700' : 'text-rose-600'}">${!p.stockVerified ? 'Pending Stocktake' : avail > 0 ? `${avail} in stock` : 'Out of stock'}</span></div>
+                  <div class="flex items-center justify-between gap-2"><span class="px-2 py-0.5 text-[10px] font-semibold rounded bg-indigo-50 text-indigo-700 truncate">${esc(p.category)}</span><span class="text-[11px] font-medium whitespace-nowrap ${!p.stockVerified ? 'text-amber-600' : avail > 0 ? 'text-teal-700' : 'text-rose-600'}">${!p.stockVerified ? 'Pending Stocktake' : avail > 0 ? `${avail} in stock` : 'Out of stock'}</span></div>
                   <h3 class="text-base font-semibold text-slate-900">${esc(p.name)}</h3>
                   <p class="text-xs text-slate-500 leading-relaxed">${esc(p.description || 'Experimind Labs verified hardware & educational kit.')}</p>
                 </div>
-                <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                   <div class="text-lg font-bold text-slate-900 tabular">${formatINR(p.storePrice || 499)}</div>
-                  <button data-add-cart="${esc(p.sku)}" ${!p.stockVerified || avail <= 0 ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-lg">Add to Cart</button>
+                  <button data-add-cart="${esc(p.sku)}" ${!p.stockVerified || avail <= 0 ? 'disabled' : ''} class="px-3.5 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white rounded-lg whitespace-nowrap">Add to Cart</button>
                 </div>
               </div>
             `;
           }).join('')}
         </div>
-      ` : `
-        <div class="bg-white rounded-xl border border-slate-200 p-5 max-w-xl space-y-4">
-          <h2 class="text-base font-semibold text-slate-900">Track Your Order</h2>
-          <p class="text-xs text-slate-500">Enter your Order ID (e.g. <span class="font-mono">ORD-2026-104</span>) to view live status and UPI payment confirmation.</p>
-          <div class="grid sm:grid-cols-2 gap-2.5"><input id="trackOrderId" type="text" placeholder="ORD-2026-104" class="px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"/><input id="trackContact" type="text" placeholder="Phone or email" class="px-3 py-2 text-xs border border-slate-200 rounded-lg"/></div>
-          <button id="trackOrderBtn" class="px-4 py-2 text-xs font-medium bg-indigo-600 text-white rounded-lg">Check Status</button>
+      ` : state.storeFrontView === 'track' ? `
+        <div class="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 max-w-xl mx-auto space-y-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Track Your Order</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Enter your Order ID (e.g. <span class="font-mono">ORD-2026-104</span>) to view live status and UPI payment confirmation.</p>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div><label for="trackOrderId" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Order ID *</label><input id="trackOrderId" type="text" placeholder="ORD-2026-104" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg font-mono"/></div>
+            <div><label for="trackContact" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Phone or Email (Optional)</label><input id="trackContact" type="text" placeholder="Phone or email" class="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg"/></div>
+          </div>
+          <button id="trackOrderBtn" class="w-full sm:w-auto px-5 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">Check Status</button>
           <div id="trackResult"></div>
         </div>
+      ` : `
+        <form id="instQuoteForm" class="bg-white rounded-xl border border-slate-200 p-5 sm:p-6 max-w-xl mx-auto space-y-3.5 text-xs">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Institutional / School Bulk Quote</h2>
+            <p class="text-xs text-slate-500 mt-0.5">Request Prastuti lab kits, multi-school deployments, or custom electronics batches.</p>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">School / Organization *</label><input name="org" required placeholder="e.g. Vidya Bharati School" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
+            <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Phone / Email *</label><input name="contact" required placeholder="e.g. +91 98765 43210" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
+          </div>
+          <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Number of Schools / Labs</label><input name="schoolsCount" type="number" min="1" value="1" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono"/></div>
+          <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Requirements Summary *</label><textarea name="summary" rows="3" required placeholder="Grades, subjects (Science/Math), target delivery month…" class="w-full px-3 py-2 border border-slate-200 rounded-lg"></textarea></div>
+          <button type="submit" class="w-full sm:w-auto px-5 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">Submit Quote Request</button>
+        </form>
       `}
     </div>
   `;
@@ -2577,7 +2639,8 @@ function openUpiCheckoutModal(order) {
       try {
         await EL_API.req(`/api/store/orders/${encodeURIComponent(order.id)}/utr`, { method: 'POST', body: { utr } });
       } catch (err) {
-        showToast(err.message, 'amber');
+        showToast(err.message || 'Could not save payment reference. Please retry.', 'rose');
+        return;
       }
     }
     order.upiUtr = utr;
@@ -2616,7 +2679,6 @@ function renderCartDrawer() {
     const contact = footer.querySelector('#checkoutContact').value.trim() || '+91 90000 00000';
     const orderItems = state.cart.map(c => {
       const it = getItemBySku(c.sku);
-      if (it) it.reserved = (it.reserved || 0) + c.qty;
       return { sku: c.sku, name: it?.name || c.sku, qty: c.qty, price: it?.storePrice || 499 };
     });
     const orderId = 'ORD-2026-' + String(Date.now()).slice(-4);
@@ -2630,6 +2692,7 @@ function renderCartDrawer() {
         return;
       }
     }
+    state.cart.forEach(c => { const it = getItemBySku(c.sku); if (it) it.reserved = (it.reserved || 0) + c.qty; });
     state.storeOrders.unshift(newOrder);
     state.cart = [];
     document.getElementById('cartDrawer').classList.add('hidden');
@@ -4087,7 +4150,7 @@ function bindViewEvents() {
     if (!ord && EL_API.connected) {
       ord = await EL_API.req(`/api/store/orders/track?code=${encodeURIComponent(oid)}`).catch(() => null);
     }
-    out.innerHTML = !ord ? `<div class="p-3 rounded-lg bg-rose-50 text-rose-700 text-xs">Order not found. Check your Order ID and try again.</div>` : `<div class="p-3.5 rounded-lg bg-teal-50 border border-teal-200 text-xs space-y-1"><div class="font-semibold text-teal-900">${esc(ord.id)} — ${esc(ord.status)}</div><div class="text-teal-800">${esc(ord.customer)} · ${formatINR(ord.total)} · ${esc(ord.paymentStatus)}${ord.utr ? ` · UTR: ${esc(ord.utr)}` : ''}</div></div>`;
+    out.innerHTML = !ord ? `<div class="p-3 rounded-lg bg-rose-50 text-rose-700 text-xs">Order not found. Check your Order ID and try again.</div>` : `<div class="p-3.5 rounded-lg bg-teal-50 border border-teal-200 text-xs space-y-1"><div class="font-semibold text-teal-900">${esc(ord.id)} — ${esc(ord.status)}</div><div class="text-teal-800">${[ord.customer ? esc(ord.customer) : '', formatINR(ord.total), esc(ord.paymentStatus), ord.utr ? `UTR: ${esc(ord.utr)}` : ''].filter(Boolean).join(' · ')}</div></div>`;
   });
   document.getElementById('instQuoteForm')?.addEventListener('submit', e => {
     e.preventDefault(); const fd = new FormData(e.target);
@@ -4122,13 +4185,22 @@ function openNewProjectModal() {
 document.querySelectorAll('.nav-item').forEach(btn => btn.addEventListener('click', () => { state.mode = 'ops'; state.tab = btn.dataset.tab; document.getElementById('opsSidebar').classList.add('-translate-x-full'); document.getElementById('sidebarBackdrop').classList.add('hidden'); render(); }));
 document.getElementById('modeOpsBtn').addEventListener('click', () => { state.mode = 'ops'; render(); });
 document.getElementById('modeStoreBtn').addEventListener('click', () => { state.mode = 'store'; render(); });
-document.getElementById('openScannerTopBtn').addEventListener('click', openScannerModal);
+document.getElementById('openScannerTopBtn').addEventListener('click', () => openScannerModal('inspect'));
 document.getElementById('mobileMenuBtn').addEventListener('click', () => { document.getElementById('opsSidebar').classList.toggle('-translate-x-full'); document.getElementById('sidebarBackdrop').classList.toggle('hidden'); });
 document.getElementById('sidebarBackdrop').addEventListener('click', () => { document.getElementById('opsSidebar').classList.add('-translate-x-full'); document.getElementById('sidebarBackdrop').classList.add('hidden'); });
 document.getElementById('storeCartTopBtn').addEventListener('click', () => { renderCartDrawer(); document.getElementById('cartDrawer').classList.remove('hidden'); });
 document.getElementById('closeCartBtn').addEventListener('click', () => { document.getElementById('cartDrawer').classList.add('hidden'); });
+document.getElementById('cartDrawer').addEventListener('click', (e) => { if (e.target === e.currentTarget) document.getElementById('cartDrawer').classList.add('hidden'); });
 document.getElementById('globalSearchBtn').addEventListener('click', () => { state.mode = 'ops'; state.tab = 'inventory'; state.invSubTab = 'items'; render(); document.getElementById('invSearchInput')?.focus(); });
-document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); state.mode = 'ops'; state.tab = 'inventory'; state.invSubTab = 'items'; render(); document.getElementById('invSearchInput')?.focus(); } });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    const cart = document.getElementById('cartDrawer');
+    if (cart && !cart.classList.contains('hidden')) cart.classList.add('hidden');
+    const modal = document.getElementById('modalRoot');
+    if (modal && !modal.classList.contains('hidden')) closeModal();
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); state.mode = 'ops'; state.tab = 'inventory'; state.invSubTab = 'items'; render(); document.getElementById('invSearchInput')?.focus(); }
+});
 
 
 // ==================== DUAL-MODE POSTGRESQL API CLIENT (AUTO-SYNC) ====================
@@ -4152,23 +4224,27 @@ const EL_API = {
     const badge = document.getElementById('hdrDbStatus');
     const authBtn = document.getElementById('hdrAuthBtn');
     const userName = document.getElementById('hdrUserName');
+    const avatar = document.getElementById('hdrAvatar');
     if (!badge) return;
     if (this.connected) {
       badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>PostgreSQL Live';
       if (authBtn) {
         authBtn.classList.remove('hidden');
-        authBtn.textContent = this.user ? 'Sign Out' : 'Admin Sign In';
+        authBtn.textContent = this.user ? 'Sign Out' : 'Sign In';
+        authBtn.title = this.user ? 'Sign Out' : 'Operations Admin Sign In';
       }
       if (userName) userName.textContent = this.user ? this.user.name : 'Storefront Guest';
+      if (avatar) avatar.textContent = this.user ? (this.user.name || 'AD').split(/\s+/).slice(0,2).map(w => w[0] || '').join('').toUpperCase() : 'EL';
     } else {
       badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>Local Preview';
+      if (avatar) avatar.textContent = 'SH';
     }
   },
   async init() {
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') { this.updateBadge(); return; }
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') { this.updateBadge(); render(); return; }
     try {
       const health = await this.req('/api/health');
-      if (!health || !health.ok) return;
+      if (!health || !health.ok) { this.connected = false; this.updateBadge(); render(); return; }
       this.connected = true;
       const me = await this.req('/api/auth/me').catch(() => ({ user: null }));
       this.user = me.user || null;
@@ -4201,11 +4277,12 @@ const EL_API = {
       render();
       if (!this._toastedConnect) {
         this._toastedConnect = true;
-        showToast('Connected to local PostgreSQL database', 'emerald');
+        showToast('Connected to PostgreSQL database', 'emerald');
       }
     } catch (_err) {
       this.connected = false;
       this.updateBadge();
+      render();
     }
   },
   syncMovement(payload) {
@@ -4241,7 +4318,7 @@ const EL_API = {
         <button data-close-modal class="p-1 text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <form id="adminLoginForm" class="p-5 space-y-3 text-xs">
-        <p class="text-slate-500">Sign in to modify Inventory, Projects, and Orders on your local PostgreSQL server. Customer Storefront remains public.</p>
+        <p class="text-slate-500">Sign in to modify Inventory, Projects, and Orders. Customer Storefront remains public.</p>
         <div><label class="block text-slate-600 font-medium mb-1">Admin Email</label><input name="email" type="email" required value="admin@experimindlabs.com" class="w-full px-3 py-2 border border-slate-200 rounded-lg"></div>
         <div><label class="block text-slate-600 font-medium mb-1">Password</label><input name="password" type="password" required placeholder="Enter ADMIN_PASSWORD from .env" class="w-full px-3 py-2 border border-slate-200 rounded-lg"></div>
         <div id="loginErr" class="hidden text-rose-600 font-medium"></div>
@@ -4298,8 +4375,16 @@ document.getElementById('hdrAuthBtn')?.addEventListener('click', async () => {
   }
 });
 
-render();
-EL_API.init();
+if (location.protocol === 'http:' || location.protocol === 'https:') {
+  // Show a clean loading state while checking auth/PostgreSQL so guests never see a flash of local preview data
+  document.getElementById('opsSidebar')?.classList.add('hidden');
+  document.getElementById('mobileBottomNav')?.classList.add('hidden');
+  document.getElementById('mainContent').innerHTML = '<div class="py-24 flex flex-col items-center justify-center gap-3 text-slate-500 text-xs"><div class="w-6 h-6 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div><span>Loading Experimind Labs…</span></div>';
+  EL_API.init();
+} else {
+  render();
+  EL_API.init();
+}
 </script>
 </body>
 </html>
