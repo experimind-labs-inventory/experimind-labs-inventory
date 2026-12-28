@@ -154,3 +154,14 @@ CREATE TABLE IF NOT EXISTS prep_orders (
   status TEXT NOT NULL DEFAULT 'Planned',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE TABLE IF NOT EXISTS institutional_quotes (
+  id TEXT PRIMARY KEY,
+  org TEXT NOT NULL,
+  contact TEXT NOT NULL,
+  schools_count INTEGER NOT NULL DEFAULT 1,
+  summary TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'New',
+  converted_project_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

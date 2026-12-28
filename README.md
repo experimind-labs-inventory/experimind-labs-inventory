@@ -2,14 +2,14 @@
 
 Clean, local-first 3-module platform for **Experimind Labs** (`v3.0.0` codebase — **Platform v4** cutover from the archived legacy branch `archive/legacy-pre-v4` / tag `v1-legacy-archive`):
 
-1. **Inventory Management** — 323 real catalog items from `data/Assets.csv` (all starting as *Pending Stocktake*), Grid/Table views with photos, local `/uploads` image storage, ISO Code128-B + QR Model 2 printable labels, USB & Camera Barcode/QR scanner, Serial Numbers, Purchase Requests, In-House Prep Orders, Bulk CSV Import/Export, and immutable row-locked PostgreSQL `stock_ledger`.
+1. **Inventory Management** — 322 real catalog items from `data/Assets.csv` (all starting as *Pending Stocktake*), Grid/Table views with photos, local `/uploads` image storage (inline DB data URLs on Vercel), ISO Code128-B + QR Model 2 printable labels, USB & Camera Barcode/QR scanner, Serial Numbers, Purchase Requests, In-House Prep Orders, Bulk CSV Import/Export, and immutable row-locked PostgreSQL `stock_ledger`.
 2. **Project Management** — Dynamic Kit / Prastuti Builder (Science vs. Math & Universal Crate rules), Multi-School Quantity & Crate Engine, Cross-Project Stock Conflict Detector, Sourcing Matrix, 3-Tier Sticker Print Hub, Versioned Site Surveys, Tasks, 6-Check Packing QC, Delivery/Setup, Workshop Loans, and Budget/Revenue/Expense Tracker.
-3. **Customer Storefront & Admin Queue** — Public storefront reading from the exact same Inventory stock truth, UPI QR (`experimindlabs@upi`) + UTR checkout, Order Tracking, Bulk Quote requests, and atomic stock deduction on Admin dispatch.
+3. **Customer Storefront & Admin Queue** — Public storefront reading from the exact same Inventory stock truth, UPI QR (`experimindlabs@upi`) + UTR checkout, Order Tracking, DB-backed Institutional Bulk Quote requests (convertible to Projects), and atomic stock deduction on Admin dispatch.
 
 ## Repository Layout
 
 ```text
-data/Assets.csv                 # 323 real Experimind Labs catalog items
+data/Assets.csv                 # 322 real Experimind Labs catalog items
 docs/reference/                 # Archived business/domain specs (Prastuti, Dynamic Builder)
 public/index.html               # Single-file SPA (Inventory, Projects, Customer Storefront)
 server/index.ts                 # Express REST API & static SPA server
@@ -50,7 +50,7 @@ npm run db:init
 npm run db:seed
 ```
 
-`npm run db:init` executes `server/schema.sql` cross-platform using Node/`pg` (no local `psql` binary required). `npm run db:seed` creates the default Admin (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) and seeds all **323** items from `data/Assets.csv` as *Pending Stocktake*.
+`npm run db:init` executes `server/schema.sql` cross-platform using Node/`pg` (no local `psql` binary required). `npm run db:seed` creates the default Admin (`ADMIN_EMAIL` / `ADMIN_PASSWORD`) and seeds all **322** items from `data/Assets.csv` as *Pending Stocktake*.
 
 ### 3. Run & Verify
 

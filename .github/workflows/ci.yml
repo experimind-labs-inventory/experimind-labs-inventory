@@ -24,7 +24,7 @@ jobs:
 
       - name: Validate frontend inline scripts
         run: |
-          node -e "const fs=require('fs'), vm=require('vm'); const html=fs.readFileSync('public/index.html','utf8'); const m=[...html.matchAll(/<script(?:\s+[^>]*)?>([\s\S]*?)<\/script>/gi)]; const inline=m.filter(s=>!/\bsrc\s*=/.test(s[0])); inline.forEach((s,i)=>new vm.Script(s[1],{filename:'inline-'+i+'.js'})); console.log('Validated inline scripts:', inline.length);"
+          node -e "const fs=require('fs'), vm=require('vm'); const html=fs.readFileSync('public/index.html','utf8'); const m=[...html.matchAll(/<script(\s[^>]*)?>([\s\S]*?)<\/script>/gi)]; const inline=m.filter(s=>!/\bsrc\s*=/.test(s[1]||'')); if(!inline.length) throw new Error('No inline script found'); inline.forEach((s,i)=>new vm.Script(s[2],{filename:'inline-'+i+'.js'})); console.log('Validated inline scripts:', inline.length);"
 
       - name: Typecheck
         run: npm run typecheck

@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx watch server/index.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "build": "tsc -p tsconfig.json",
+    "build:css": "tailwindcss -i ./public/input.css -o ./public/styles.css --minify",
+    "build": "npm run build:css && tsc -p tsconfig.json",
     "start": "tsx server/index.ts",
     "start:prod": "node dist/index.js",
     "db:init": "tsx server/init_db.ts",
@@ -25,6 +26,7 @@
     "@types/express": "^5.0.0",
     "@types/node": "^22.10.0",
     "@types/pg": "^8.11.10",
+    "tailwindcss": "^3.4.17",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2"
   }

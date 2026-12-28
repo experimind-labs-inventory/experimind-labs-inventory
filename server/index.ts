@@ -206,16 +206,17 @@ app.get('/api/bootstrap', async (req, res) => {
       : await pool.query('SELECT * FROM inventory_items WHERE storefront_visible = TRUE ORDER BY id ASC');
     const inventory = invQ.rows.map(mapInvRow);
     if (!user) {
-      return res.json({ mode: 'public_storefront', inventory, stockLedger: [], serials: [], kits: [], projects: [], storeOrders: [], purchaseRequests: [], prepOrders: [] });
+      return res.json({ mode: 'public_storefront', inventory, stockLedger: [], serials: [], kits: [], projects: [], storeOrders: [], purchaseRequests: [], prepOrders: [], institutionalQuotes: [] });
     }
-    const [ledgerQ, serialQ, kitsQ, projQ, ordersQ, prQ, prepQ] = await Promise.all([
+    const [ledgerQ, serialQ, kitsQ, projQ, ordersQ, prQ, prepQ, quoteQ] = await Promise.all([
       pool.query(`SELECT l.*, i.name AS item_name FROM stock_ledger l LEFT JOIN inventory_items i ON i.sku = l.sku ORDER BY l.created_at DESC LIMIT 200`),
       pool.query(`SELECT s.*, i.name AS item_name FROM serial_numbers s LEFT JOIN inventory_items i ON i.sku = s.sku ORDER BY s.id DESC`),
       pool.query('SELECT * FROM kit_templates ORDER BY id ASC'),
       pool.query('SELECT * FROM projects ORDER BY updated_at DESC'),
       pool.query('SELECT * FROM store_orders ORDER BY created_at DESC'),
       pool.query(`SELECT pr.*, i.name AS item_name FROM purchase_requests pr LEFT JOIN inventory_items i ON i.sku = pr.sku ORDER BY pr.created_at DESC`),
-      pool.query(`SELECT po.*, ii.name AS input_name, oi.name AS output_name FROM prep_orders po LEFT JOIN inventory_items ii ON ii.sku = po.input_sku LEFT JOIN inventory_items oi ON oi.sku = po.output_sku ORDER BY po.created_at DESC`)
+      pool.query(`SELECT po.*, ii.name AS input_name, oi.name AS output_name FROM prep_orders po LEFT JOIN inventory_items ii ON ii.sku = po.input_sku LEFT JOIN inventory_items oi ON oi.sku = po.output_sku ORDER BY po.created_at DESC`),
+      pool.query('SELECT * FROM institutional_quotes ORDER BY created_at DESC')
     ]);
     res.json({
       mode: 'admin',
@@ -258,6 +259,16 @@ app.get('/api/bootstrap', async (req, res) => {
         inputQty: Number(r.input_qty), outputSku: r.output_sku, outputName: r.output_name || r.output_sku,
         outputQty: Number(r.output_qty), projectRef: r.project_ref || 'Internal Stock Prep',
         status: r.status, createdAt: r.created_at ? new Date(r.created_at).toISOString().slice(0, 10) : ''
+      })),
+      institutionalQuotes: quoteQ.rows.map(r => ({
+        id: r.id,
+        date: r.created_at ? new Date(r.created_at).toISOString().slice(0, 10) : '',
+        org: r.org,
+        contact: r.contact,
+        schoolsCount: Number(r.schools_count || 1),
+        summary: r.summary || '',
+        status: r.status || 'New',
+        convertedProjectId: r.converted_project_id || null
       }))
     });
   } catch (err) {
@@ -779,6 +790,58 @@ app.post('/api/store/orders/:id/status', adminGuard, async (req, res) => {
   } finally {
     client.release();
   }
+});
+
+// ==================== INSTITUTIONAL BULK QUOTES ====================
+function mapQuoteRow(r: Record<string, unknown>) {
+  return {
+    id: String(r.id),
+    date: r.created_at ? new Date(String(r.created_at)).toISOString().slice(0, 10) : '',
+    org: String(r.org || ''),
+    contact: String(r.contact || ''),
+    schoolsCount: Number(r.schools_count || 1),
+    summary: String(r.summary || ''),
+    status: String(r.status || 'New'),
+    convertedProjectId: r.converted_project_id ? String(r.converted_project_id) : null
+  };
+}
+
+app.get('/api/store/quotes', adminGuard, async (_req, res) => {
+  const { rows } = await pool.query('SELECT * FROM institutional_quotes ORDER BY created_at DESC');
+  res.json(rows.map(mapQuoteRow));
+});
+
+app.post('/api/store/quotes', async (req, res) => {
+  const b = req.body || {};
+  const org = String(b.org || '').trim();
+  const contact = String(b.contact || '').trim();
+  const summary = String(b.summary || '').trim();
+  const schoolsCount = Math.max(1, Math.round(Number(b.schoolsCount || 1)));
+  if (!org || !contact || !summary) {
+    return res.status(400).json({ error: 'Organization, contact, and requirements summary are required.' });
+  }
+  const id = `QT-${new Date().getFullYear()}-${String(Date.now()).slice(-5)}`;
+  try {
+    const { rows } = await pool.query(
+      `INSERT INTO institutional_quotes (id, org, contact, schools_count, summary, status)
+       VALUES ($1,$2,$3,$4,$5,'New') RETURNING *`,
+      [id, org, contact, schoolsCount, summary]
+    );
+    res.status(201).json(mapQuoteRow(rows[0]));
+  } catch (err) {
+    res.status(400).json({ error: String(err) });
+  }
+});
+
+app.post('/api/store/quotes/:id/convert', adminGuard, async (req, res) => {
+  const projectId = String(req.body?.projectId || '').trim();
+  if (!projectId) return res.status(400).json({ error: 'projectId is required.' });
+  const { rows } = await pool.query(
+    `UPDATE institutional_quotes SET status = 'Converted', converted_project_id = $2 WHERE id = $1 RETURNING *`,
+    [req.params.id, projectId]
+  );
+  if (!rows.length) return res.status(404).json({ error: 'Quote not found.' });
+  res.json(mapQuoteRow(rows[0]));
 });
 
 // Serve Frontend SPA (never cache HTML shell so UI updates apply immediately)
