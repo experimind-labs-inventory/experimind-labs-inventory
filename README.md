@@ -78,6 +78,25 @@ Open **http://127.0.0.1:3100**:
 | Storefront & Orders | `GET /api/store/catalog`, `GET/POST /api/store/orders`, `GET /api/store/orders/track`, `POST /api/store/orders/:id/utr`, `POST /api/store/orders/:id/status` |
 | Uploads | `POST /api/uploads/image` |
 
+## Deploy to Vercel
+
+This repo is configured for Vercel (`api/index.ts` wraps the Express app from `server/index.ts`, and `vercel.json` serves `public/` statically while routing `/api/*` to the serverless function).
+
+1. **Create a hosted PostgreSQL 17 database** (e.g., Neon, Supabase, or a Vercel Marketplace Postgres integration). Local `127.0.0.1:5432` cannot be reached from Vercel.
+2. **Initialize & seed the hosted database once** from your machine:
+   ```powershell
+   $env:DATABASE_URL="<your-hosted-postgres-url>"
+   npm run db:init
+   npm run db:seed
+   ```
+3. **Import `experimind-labs-inventory/experimind-labs-inventory` in Vercel** and set these Environment Variables before deploying:
+   - `DATABASE_URL` — your hosted PostgreSQL connection string (`sslmode=require` recommended)
+   - `ADMIN_EMAIL` — admin login email (e.g., `admin@experimindlabs.com`)
+   - `ADMIN_PASSWORD` — strong admin password
+   - `SESSION_SECRET` — random 32+ byte secret
+
+> **Serverless uploads note:** Because Vercel's filesystem is read-only/ephemeral, `POST /api/uploads/image` returns validated image data URLs on Vercel so photos persist in PostgreSQL (within Vercel's ~4.5 MB serverless request payload limit). For large media libraries, attach object storage such as Vercel Blob or S3.
+
 ## Documentation & Legacy History
 
 - Archived business/domain specifications (Prastuti rules, Quantity Engine, Dynamic Builder specs) are kept in [docs/reference/](docs/reference/) — see [docs/README.md](docs/README.md).

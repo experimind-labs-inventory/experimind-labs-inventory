@@ -5,7 +5,10 @@ import dotenv from 'dotenv';
 import { hashPassword } from './auth';
 
 dotenv.config();
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const dbUrl = process.env.DATABASE_URL || '';
+const isLocalDb = !dbUrl || /@(127\.0\.0\.1|localhost)(:|\/|$)/.test(dbUrl);
+const needsSsl = !isLocalDb && (process.env.PGSSLMODE === 'require' || /sslmode=require|neon\.tech|supabase\.(co|com)|render\.com|railway\.app/i.test(dbUrl));
+const pool = new Pool({ connectionString: dbUrl || undefined, ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}) });
 
 function parseCsvLine(line: string): string[] {
   const out: string[] = [];
