@@ -1230,12 +1230,12 @@ function openScannerModal(initialMode = 'inspect') {
           </div>
           ${batchQueue.length ? `<div class="divide-y divide-slate-100 max-h-44 overflow-y-auto text-xs">${batchQueue.map((row, idx) => `
             <div class="px-3 py-2 flex items-center justify-between gap-2">
-              <div class="min-w-0"><span class="font-mono font-semibold text-indigo-600">${esc(row.sku)}</span> <span class="text-slate-700">${esc(row.name)}</span></div>
-              <div class="flex items-center gap-1.5">
-                <button data-bq-dec="${idx}" class="w-6 h-6 rounded border border-slate-200 hover:bg-slate-100">-</button>
-                <span class="font-mono w-8 text-center font-semibold">${row.qty}</span>
-                <button data-bq-inc="${idx}" class="w-6 h-6 rounded border border-slate-200 hover:bg-slate-100">+</button>
-                <button data-bq-rm="${idx}" class="ml-1 text-slate-400 hover:text-rose-600">×</button>
+              <div class="min-w-0 truncate"><span class="font-mono font-semibold text-indigo-600">${esc(row.sku)}</span> <span class="text-slate-700">${esc(row.name)}</span></div>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" data-bq-dec="${idx}" aria-label="Decrease quantity for ${esc(row.sku)}" class="w-7 h-7 rounded border border-slate-200 hover:bg-slate-100 flex items-center justify-center font-semibold">−</button>
+                <input type="number" min="1" step="1" inputmode="numeric" data-bq-qty="${idx}" aria-label="Quantity for ${esc(row.sku)}" value="${row.qty}" class="w-14 h-7 px-1 text-center font-mono text-xs font-semibold border border-slate-200 rounded bg-white focus:outline-none focus:border-indigo-500" />
+                <button type="button" data-bq-inc="${idx}" aria-label="Increase quantity for ${esc(row.sku)}" class="w-7 h-7 rounded border border-slate-200 hover:bg-slate-100 flex items-center justify-center font-semibold">+</button>
+                <button type="button" data-bq-rm="${idx}" aria-label="Remove ${esc(row.sku)}" class="w-7 h-7 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center">×</button>
               </div>
             </div>`).join('')}</div>` : `<div class="p-3 text-xs text-slate-400 text-center">Scan multiple items to build a batch queue, then commit all at once.</div>`}
         </div>`;
@@ -1244,7 +1244,8 @@ function openScannerModal(initialMode = 'inspect') {
         if (!requireAdminIfConnected()) return;
         let okCount = 0;
         for (const r of batchQueue) {
-          if (await postStockMovement({ sku: r.sku, type: 'BATCH_SCAN_IN', delta: r.qty, ref: 'BATCH-SCAN', note: 'Pro Scanner batch stock-in' })) okCount++;
+          const qty = Math.max(1, Math.floor(Number(r.qty) || 1));
+          if (await postStockMovement({ sku: r.sku, type: 'BATCH_SCAN_IN', delta: qty, ref: 'BATCH-SCAN', note: 'Pro Scanner batch stock-in' })) okCount++;
         }
         showToast(`Committed Stock-In for ${okCount} SKUs`, 'teal');
         batchQueue = []; renderExtraPanel(); render();
@@ -1253,13 +1254,27 @@ function openScannerModal(initialMode = 'inspect') {
         if (!requireAdminIfConnected()) return;
         let okCount = 0;
         for (const r of batchQueue) {
-          if (await postStockMovement({ sku: r.sku, type: 'BATCH_SCAN_OUT', delta: -r.qty, ref: 'BATCH-SCAN', note: 'Pro Scanner batch stock-out' })) okCount++;
+          const qty = Math.max(1, Math.floor(Number(r.qty) || 1));
+          if (await postStockMovement({ sku: r.sku, type: 'BATCH_SCAN_OUT', delta: -qty, ref: 'BATCH-SCAN', note: 'Pro Scanner batch stock-out' })) okCount++;
         }
         showToast(`Committed Stock-Out for ${okCount} SKUs`, 'amber');
         batchQueue = []; renderExtraPanel(); render();
       });
-      panel.querySelectorAll('[data-bq-inc]').forEach(b => b.onclick = () => { batchQueue[b.dataset.bqInc].qty++; renderExtraPanel(); });
-      panel.querySelectorAll('[data-bq-dec]').forEach(b => b.onclick = () => { batchQueue[b.dataset.bqDec].qty = Math.max(1, batchQueue[b.dataset.bqDec].qty - 1); renderExtraPanel(); });
+      panel.querySelectorAll('[data-bq-qty]').forEach(inp => {
+        const idx = Number(inp.dataset.bqQty);
+        inp.addEventListener('input', () => {
+          const val = Math.floor(Number(inp.value));
+          if (Number.isFinite(val) && val >= 1) batchQueue[idx].qty = val;
+        });
+        inp.addEventListener('change', () => {
+          const safe = Math.max(1, Math.floor(Number(inp.value)) || 1);
+          batchQueue[idx].qty = safe;
+          inp.value = String(safe);
+        });
+        inp.addEventListener('focus', () => inp.select());
+      });
+      panel.querySelectorAll('[data-bq-inc]').forEach(b => b.onclick = () => { const i = Number(b.dataset.bqInc); batchQueue[i].qty = Math.max(1, Math.floor(Number(batchQueue[i].qty) || 1)) + 1; renderExtraPanel(); });
+      panel.querySelectorAll('[data-bq-dec]').forEach(b => b.onclick = () => { const i = Number(b.dataset.bqDec); batchQueue[i].qty = Math.max(1, (Math.floor(Number(batchQueue[i].qty) || 1)) - 1); renderExtraPanel(); });
       panel.querySelectorAll('[data-bq-rm]').forEach(b => b.onclick = () => { batchQueue.splice(Number(b.dataset.bqRm), 1); renderExtraPanel(); });
     } else if (activeMode === 'kit_picking') {
       const proj = state.projects.find(p => p.id === selectedPickProjId) || state.projects[0];
@@ -2850,10 +2865,10 @@ function renderKitBuilder() {
               <button id="publishKitBtn" class="px-3 py-1.5 text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white rounded-lg whitespace-nowrap shrink-0">${kit.status === 'Draft' ? `Publish v${kit.version}` : `Publish v${kit.version + 1}`}</button>
             </div>
           </div>
-          <div class="px-4 border-b border-slate-200 flex gap-5 text-xs">
-            <button data-kit-sub="structure" class="subtab py-2.5 border-b-2 border-transparent text-slate-500 ${state.kitSubTab==='structure'?'active':''}">Activities & BOM</button>
-            <button data-kit-sub="packing" class="subtab py-2.5 border-b-2 border-transparent text-slate-500 ${state.kitSubTab==='packing'?'active':''}">Boxes, Partitions & Pouches</button>
-            <button data-kit-sub="crates" class="subtab py-2.5 border-b-2 border-transparent text-slate-500 ${state.kitSubTab==='crates'?'active':''}">Common & Universal Crates</button>
+          <div class="px-4 border-b border-slate-200 flex flex-nowrap overflow-x-auto no-scrollbar gap-4 sm:gap-5 text-xs whitespace-nowrap">
+            <button data-kit-sub="structure" class="subtab py-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.kitSubTab==='structure'?'active':''}">Activities & BOM</button>
+            <button data-kit-sub="packing" class="subtab py-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.kitSubTab==='packing'?'active':''}">Boxes, Partitions & Pouches</button>
+            <button data-kit-sub="crates" class="subtab py-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.kitSubTab==='crates'?'active':''}">Common & Universal Crates</button>
           </div>
           <div class="p-4 space-y-4">
             ${state.kitSubTab === 'structure' ? (
