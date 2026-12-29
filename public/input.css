@@ -1,3 +1,32 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+#modalRoot > div > :first-child { flex-shrink: 0; }
+#modalRoot > div > :not(:first-child) { min-height: 0; }
+#modalRoot #mClose,
+#modalRoot #mCloseScan {
+  min-width: 2rem;
+  min-height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.5rem;
+  flex-shrink: 0;
+}
+#modalRoot #mClose:hover,
+#modalRoot #mCloseScan:hover { background-color: rgb(241 245 249); }
+
+@media (max-width: 639px) {
+  #modalRoot input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  #modalRoot select,
+  #modalRoot textarea {
+    font-size: 16px;
+  }
+  #modalRoot > div {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}

@@ -133,7 +133,7 @@
   </nav>
 
   <!-- Modal Container -->
-  <div id="modalRoot" class="hidden fixed inset-0 z-50 modal-backdrop flex items-center justify-center p-3 sm:p-4 overflow-y-auto"></div>
+  <div id="modalRoot" class="hidden fixed inset-0 z-50 modal-backdrop flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-hidden"></div>
 
   <!-- Slide-out Cart Drawer -->
   <div id="cartDrawer" class="hidden fixed inset-0 z-50 flex justify-end modal-backdrop">
@@ -1024,7 +1024,7 @@ function stopCamera() {
 function openModal(html, maxW = 'max-w-lg') {
   stopCamera();
   const root = document.getElementById('modalRoot');
-  root.innerHTML = `<div class="bg-white rounded-xl border border-slate-200 shadow-2xl ${maxW} w-full max-h-[90vh] flex flex-col overflow-hidden">${html}</div>`;
+  root.innerHTML = `<div class="bg-white rounded-t-2xl sm:rounded-xl border border-slate-200 shadow-2xl ${maxW} w-full max-h-[92dvh] sm:max-h-[90vh] flex flex-col overflow-hidden">${html}</div>`;
   root.classList.remove('hidden');
   lucide.createIcons();
 }
@@ -1068,92 +1068,102 @@ function openScannerModal(initialMode = 'inspect') {
   let usbLastTs = 0;
 
   openModal(`
-    <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-2">
-      <div class="font-semibold text-sm flex items-center gap-2 text-slate-900">
-        <i data-lucide="scan-barcode" class="w-4 h-4 text-indigo-600"></i>
-        Pro Barcode & QR Scanner
+    <div class="shrink-0 px-3.5 sm:px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-2">
+      <div class="font-semibold text-sm flex items-center gap-2 text-slate-900 min-w-0 truncate">
+        <i data-lucide="scan-barcode" class="w-4 h-4 text-indigo-600 shrink-0"></i>
+        <span class="truncate"><span class="hidden sm:inline">Pro </span>Barcode &amp; QR Scanner</span>
       </div>
-      <div class="flex items-center gap-2">
-        <button id="scanSoundToggle" class="px-2 py-1 text-[11px] font-medium rounded-lg border border-slate-200 hover:bg-slate-50 flex items-center gap-1" title="Toggle Scan Beep">
-          <i data-lucide="${state.scannerSound ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5 text-slate-600"></i>
-          <span>${state.scannerSound ? 'Sound On' : 'Muted'}</span>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="scanSoundToggle" type="button" class="px-2.5 py-1.5 text-[11px] font-medium rounded-lg border border-slate-200 hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0" title="Toggle Scan Beep">
+          <i data-lucide="${state.scannerSound ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5 text-slate-600 shrink-0"></i>
+          <span class="hidden sm:inline">${state.scannerSound ? 'Sound On' : 'Muted'}</span>
+          <span class="sm:hidden">${state.scannerSound ? 'On' : 'Off'}</span>
         </button>
-        <button id="mCloseScan" type="button" aria-label="Close scanner" class="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"><i data-lucide="x" class="w-4 h-4"></i></button>
+        <button id="mCloseScan" type="button" aria-label="Close scanner" class="text-slate-500 hover:text-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
     </div>
-    <div class="p-4 sm:p-5 space-y-4">
-      <!-- 6 Operation Modes -->
+    <div class="p-3 sm:p-5 space-y-3 flex-1 min-h-0 overflow-y-auto">
+      <!-- 6 Operation Modes (compact 3x2 grid on mobile, 6-across on desktop) -->
       <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5" id="scanModeTabs">
         ${[
-          ['inspect', 'Inspect', 'search'],
-          ['inbound', 'Stock-In', 'plus-circle'],
-          ['outbound', 'Stock-Out', 'minus-circle'],
-          ['batch', 'Batch Queue', 'layers'],
-          ['relocate', 'Relocate', 'map-pin'],
-          ['kit_picking', 'Kit Picking', 'check-square']
-        ].map(([id, lbl, ic]) => `
-          <button data-scan-mode="${id}" class="scan-mode-btn px-2 py-2 text-[11px] font-medium rounded-lg border flex flex-col items-center gap-1 transition ${id === activeMode ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
-            <i data-lucide="${ic}" class="w-3.5 h-3.5"></i><span>${lbl}</span>
+          ['inspect', 'Inspect', 'Inspect', 'search'],
+          ['inbound', 'Stock-In', 'Stock-In', 'plus-circle'],
+          ['outbound', 'Stock-Out', 'Stock-Out', 'minus-circle'],
+          ['batch', 'Batch', 'Batch Queue', 'layers'],
+          ['relocate', 'Relocate', 'Relocate', 'map-pin'],
+          ['kit_picking', 'Kit Pick', 'Kit Picking', 'check-square']
+        ].map(([id, shortLbl, fullLbl, ic]) => `
+          <button type="button" data-scan-mode="${id}" class="scan-mode-btn px-1.5 py-1.5 sm:px-2 sm:py-2 text-[11px] font-medium rounded-lg border flex flex-col items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap transition ${id === activeMode ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">
+            <i data-lucide="${ic}" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="sm:hidden">${shortLbl}</span>
+            <span class="hidden sm:inline">${fullLbl}</span>
           </button>
         `).join('')}
       </div>
 
       <!-- Qty Presets / Mode Context Bar -->
-      <div id="scanModeBar" class="${activeMode === 'inspect' ? 'hidden ' : ''}p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div id="scanModeBar" class="${activeMode === 'inspect' ? 'hidden ' : ''}p-2.5 sm:p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div id="scanQtyWrap" class="flex items-center gap-1.5 flex-wrap">
-          <span class="text-[11px] font-medium text-slate-500">Step Qty:</span>
-          ${[1, 5, 10, 25, 50, 100].map(q => `<button data-qty-preset="${q}" class="qty-preset-btn px-2 py-1 rounded-md border text-[11px] font-mono ${q === 1 ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'}">${q}</button>`).join('')}
+          <span class="text-[11px] font-medium text-slate-500">Qty:</span>
+          ${[1, 5, 10, 25, 50, 100].map(q => `<button type="button" data-qty-preset="${q}" class="qty-preset-btn px-2 py-1 rounded-md border text-[11px] font-mono ${q === 1 ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'}">${q}</button>`).join('')}
           <input id="scanQtyInput" name="scanQtyInput" aria-label="Scan step quantity" type="number" min="1" value="1" class="w-16 px-2 py-1 border border-slate-200 rounded-md font-mono text-xs bg-white" />
         </div>
-        <div id="relocateInputWrap" class="hidden flex items-center gap-1.5">
-          <span class="text-[11px] font-medium text-slate-500">Target Bin:</span>
-          <input id="scanTargetBin" type="text" placeholder="e.g. Rack B · Shelf 2 · Box 4" class="px-2.5 py-1 border border-slate-200 rounded-md text-xs bg-white w-48" />
+        <div id="relocateInputWrap" class="hidden w-full sm:w-auto flex items-center gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500 whitespace-nowrap">Target Bin:</span>
+          <input id="scanTargetBin" type="text" placeholder="e.g. W1 · R3C4 · Box 1" class="flex-1 min-w-0 sm:w-52 px-2.5 py-1.5 border border-slate-200 rounded-md text-xs bg-white" />
         </div>
-        <div id="kitPickWrap" class="hidden flex items-center gap-1.5">
-          <span class="text-[11px] font-medium text-slate-500">Project BOM:</span>
-          <select id="scanPickProject" class="px-2 py-1 border border-slate-200 rounded-md text-xs bg-white">
+        <div id="kitPickWrap" class="hidden w-full sm:w-auto flex items-center gap-1.5">
+          <span class="text-[11px] font-medium text-slate-500 whitespace-nowrap">Project:</span>
+          <select id="scanPickProject" class="flex-1 min-w-0 px-2 py-1.5 border border-slate-200 rounded-md text-xs bg-white">
             ${state.projects.map(p => `<option value="${esc(p.id)}">${esc(p.code)} — ${esc(p.name)}</option>`).join('')}
           </select>
         </div>
       </div>
 
-      <!-- USB Scanner & Manual Input + Upload Image to Decode -->
-      <div class="flex flex-col sm:flex-row gap-2">
-        <input id="usbScanInput" type="text" autofocus placeholder="Scan barcode / QR, or type SKU (e.g. EL-1)" class="flex-1 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
-        <button id="usbScanApply" class="px-3.5 py-2 text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-lg">Scan / Apply</button>
-        <label class="px-3 py-2 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg cursor-pointer flex items-center gap-1.5">
-          <i data-lucide="image" class="w-3.5 h-3.5"></i> From Photo
-          <input id="scanImgFile" type="file" accept="image/*" class="hidden" />
-        </label>
-      </div>
-
-      <!-- Camera Scanner Box -->
-      <div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+      <!-- Camera Scanner Box (camera-first on mobile so viewfinder + result sit above the fold) -->
+      <div class="rounded-xl border border-slate-200 bg-slate-50 p-2.5 sm:p-3 space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-[11px] text-slate-600 flex items-center gap-1.5"><i data-lucide="camera" class="w-3.5 h-3.5 text-indigo-600"></i> Live Camera Scanner (1D Code128, EAN, Code39 &amp; QR)</div>
-          <div class="flex flex-wrap gap-1.5">
-            <button id="startCamBtn" class="px-2.5 py-1 text-[11px] font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-md">Start Camera</button>
-            <button id="flipCamBtn" class="hidden px-2 py-1 text-[11px] font-medium bg-white border border-slate-200 rounded-md hover:bg-slate-100">Flip</button>
-            <button id="torchCamBtn" class="hidden px-2 py-1 text-[11px] font-medium bg-white border border-slate-200 rounded-md hover:bg-slate-100">Torch</button>
-            <button id="pauseCamBtn" class="hidden px-2 py-1 text-[11px] font-medium bg-white border border-slate-200 rounded-md hover:bg-slate-100">Pause</button>
+          <div class="text-[11px] font-medium text-slate-700 flex items-center gap-1.5 min-w-0">
+            <i data-lucide="camera" class="w-3.5 h-3.5 text-indigo-600 shrink-0"></i>
+            <span class="truncate">Live Camera<span class="hidden sm:inline"> Scanner (1D Code128, EAN, Code39 &amp; QR)</span></span>
+          </div>
+          <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
+            <button type="button" id="startCamBtn" class="px-2.5 py-1.5 text-[11px] font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-md whitespace-nowrap shrink-0">Start</button>
+            <button type="button" id="flipCamBtn" class="hidden px-2.5 py-1.5 text-[11px] font-medium bg-white border border-slate-200 rounded-md hover:bg-slate-100 whitespace-nowrap shrink-0">Flip</button>
+            <button type="button" id="torchCamBtn" class="hidden px-2.5 py-1.5 text-[11px] font-medium bg-white border border-slate-200 rounded-md hover:bg-slate-100 whitespace-nowrap shrink-0">Torch</button>
+            <button type="button" id="pauseCamBtn" class="hidden px-2.5 py-1.5 text-[11px] font-medium bg-white border border-slate-200 rounded-md hover:bg-slate-100 whitespace-nowrap shrink-0">Pause</button>
+            <label class="px-2.5 py-1.5 text-[11px] font-medium bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-md cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+              <i data-lucide="image" class="w-3 h-3 shrink-0"></i> Photo
+              <input id="scanImgFile" type="file" accept="image/*" class="hidden" />
+            </label>
           </div>
         </div>
         <div id="camWrap" class="hidden relative rounded-lg overflow-hidden bg-slate-900">
-          <video id="scanVideo" autoplay playsinline class="w-full max-h-52 object-cover"></video>
+          <video id="scanVideo" autoplay playsinline muted class="w-full h-44 sm:h-52 object-cover"></video>
           <div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div class="w-56 h-28 border-2 border-indigo-400/80 rounded-lg shadow-[0_0_0_9999px_rgba(15,23,42,0.28)]"></div>
+            <div class="w-[72%] max-w-[240px] h-24 sm:h-28 border-2 border-indigo-400/85 rounded-lg shadow-[0_0_0_9999px_rgba(15,23,42,0.28)]"></div>
           </div>
-          <div id="camStatus" class="p-2 text-[11px] text-slate-200 bg-slate-900/90 text-center">Point camera at 1D Barcode or QR code…</div>
+          <div id="camStatus" class="px-2 py-1.5 text-[11px] text-slate-200 bg-slate-900/90 text-center">Point camera at 1D Barcode or QR code…</div>
         </div>
       </div>
 
-      <!-- Live Result / Batch Queue / Kit Picking Area -->
-      <div id="scanResultBox" class="p-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-600 min-h-[76px]">
-        Ready — USB barcode gun listener is active even without clicking the input box.
+      <!-- Live Result (directly under camera for instant mobile glance) -->
+      <div id="scanResultBox" class="p-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-600 min-h-[60px]">
+        Ready — tap <b>Start</b> for camera, upload a <b>Photo</b>, or scan with a USB gun / SKU below.
       </div>
+
+      <!-- USB Scanner & Manual Input (single crisp row) -->
+      <div class="flex items-stretch gap-1.5">
+        <input id="usbScanInput" type="text" placeholder="Type or scan SKU (e.g. EL-1)" class="flex-1 min-w-0 px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+        <button type="button" id="usbScanApply" class="px-3.5 py-2 text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-lg whitespace-nowrap shrink-0">Apply</button>
+      </div>
+
       <div id="scanExtraPanel"></div>
     </div>
   `, 'max-w-2xl');
+
+  const isTouchMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (window.innerWidth < 640);
+  if (!isTouchMobile) setTimeout(() => document.getElementById('usbScanInput')?.focus(), 50);
 
   const cleanup = () => {
     window.removeEventListener('keydown', onUsbGunKey);
@@ -1166,7 +1176,7 @@ function openScannerModal(initialMode = 'inspect') {
   document.getElementById('scanSoundToggle').onclick = () => {
     state.scannerSound = !state.scannerSound;
     const btn = document.getElementById('scanSoundToggle');
-    btn.innerHTML = `<i data-lucide="${state.scannerSound ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5 text-slate-600"></i><span>${state.scannerSound ? 'Sound On' : 'Muted'}</span>`;
+    btn.innerHTML = `<i data-lucide="${state.scannerSound ? 'volume-2' : 'volume-x'}" class="w-3.5 h-3.5 text-slate-600 shrink-0"></i><span class="hidden sm:inline">${state.scannerSound ? 'Sound On' : 'Muted'}</span><span class="sm:hidden">${state.scannerSound ? 'On' : 'Off'}</span>`;
     lucide.createIcons();
     if (state.scannerSound) playScanBeep(true);
   };
@@ -1174,7 +1184,7 @@ function openScannerModal(initialMode = 'inspect') {
   function updateModeUI() {
     document.querySelectorAll('.scan-mode-btn').forEach(b => {
       const on = b.dataset.scanMode === activeMode;
-      b.className = `scan-mode-btn px-2 py-2 text-[11px] font-medium rounded-lg border flex flex-col items-center gap-1 transition ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
+      b.className = `scan-mode-btn px-1.5 py-1.5 sm:px-2 sm:py-2 text-[11px] font-medium rounded-lg border flex flex-col items-center justify-center gap-0.5 sm:gap-1 whitespace-nowrap transition ${on ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`;
     });
     document.getElementById('scanModeBar')?.classList.toggle('hidden', activeMode === 'inspect');
     document.getElementById('scanQtyWrap')?.classList.toggle('hidden', activeMode === 'relocate' || activeMode === 'kit_picking');
@@ -1210,12 +1220,12 @@ function openScannerModal(initialMode = 'inspect') {
     if (activeMode === 'batch') {
       panel.innerHTML = `
         <div class="rounded-xl border border-slate-200 overflow-hidden">
-          <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs">
-            <span class="font-semibold text-slate-800">Batch Scan Queue (${batchQueue.length} items)</span>
-            <div class="flex gap-2">
-              <button id="clearBatchBtn" class="text-[11px] text-slate-500 hover:text-rose-600">Clear</button>
-              <button id="commitBatchInBtn" class="px-2.5 py-1 text-[11px] font-medium bg-teal-600 text-white rounded-md hover:bg-teal-700" ${batchQueue.length ? '' : 'disabled'}>Commit All Stock-In</button>
-              <button id="commitBatchOutBtn" class="px-2.5 py-1 text-[11px] font-medium bg-rose-600 text-white rounded-md hover:bg-rose-700" ${batchQueue.length ? '' : 'disabled'}>Commit All Stock-Out</button>
+          <div class="px-3 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-semibold text-slate-800 whitespace-nowrap">Batch Queue (${batchQueue.length})</span>
+            <div class="flex flex-wrap gap-1.5">
+              <button type="button" id="clearBatchBtn" class="px-2 py-1 text-[11px] text-slate-500 hover:text-rose-600 whitespace-nowrap">Clear</button>
+              <button type="button" id="commitBatchInBtn" class="px-2.5 py-1 text-[11px] font-medium bg-teal-600 text-white rounded-md hover:bg-teal-700 whitespace-nowrap" ${batchQueue.length ? '' : 'disabled'}>Commit In</button>
+              <button type="button" id="commitBatchOutBtn" class="px-2.5 py-1 text-[11px] font-medium bg-rose-600 text-white rounded-md hover:bg-rose-700 whitespace-nowrap" ${batchQueue.length ? '' : 'disabled'}>Commit Out</button>
             </div>
           </div>
           ${batchQueue.length ? `<div class="divide-y divide-slate-100 max-h-44 overflow-y-auto text-xs">${batchQueue.map((row, idx) => `
@@ -1354,6 +1364,7 @@ function openScannerModal(initialMode = 'inspect') {
 
   // Global USB barcode gun listener (rapid keystrokes ending in Enter)
   function onUsbGunKey(e) {
+    if (!document.getElementById('scanResultBox')) { window.removeEventListener('keydown', onUsbGunKey); return; }
     if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
     const now = Date.now();
     if (now - usbLastTs > 120) usbBuffer = '';
@@ -1394,17 +1405,52 @@ function openScannerModal(initialMode = 'inspect') {
     }
   };
 
+  function setScannerCamBtnState(running) {
+    const startBtn = document.getElementById('startCamBtn');
+    if (startBtn) {
+      startBtn.textContent = running ? 'Stop' : 'Start';
+      startBtn.className = `px-2.5 py-1.5 text-[11px] font-medium text-white rounded-md whitespace-nowrap shrink-0 ${running ? 'bg-rose-600 hover:bg-rose-700' : 'bg-indigo-600 hover:bg-indigo-700'}`;
+    }
+    ['flipCamBtn', 'torchCamBtn', 'pauseCamBtn'].forEach(id => {
+      document.getElementById(id)?.classList.toggle('hidden', !running);
+    });
+  }
+
+  function stopScannerCameraUI() {
+    stopCamera();
+    camPaused = false;
+    torchOn = false;
+    activeTrack = null;
+    const wrap = document.getElementById('camWrap');
+    const video = document.getElementById('scanVideo');
+    const pauseBtn = document.getElementById('pauseCamBtn');
+    const torchBtn = document.getElementById('torchCamBtn');
+    if (video) video.srcObject = null;
+    if (wrap) wrap.classList.add('hidden');
+    if (pauseBtn) pauseBtn.textContent = 'Pause';
+    if (torchBtn) torchBtn.textContent = 'Torch';
+    setScannerCamBtnState(false);
+  }
+
   async function startCameraStream() {
     stopCamera();
+    camPaused = false;
     const wrap = document.getElementById('camWrap');
     const video = document.getElementById('scanVideo');
     const status = document.getElementById('camStatus');
+    const pauseBtn = document.getElementById('pauseCamBtn');
+    if (pauseBtn) pauseBtn.textContent = 'Pause';
     wrap.classList.remove('hidden');
-    ['flipCamBtn', 'torchCamBtn', 'pauseCamBtn'].forEach(id => document.getElementById(id)?.classList.remove('hidden'));
+    setScannerCamBtnState(true);
     try {
-      activeCameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode } });
-      video.srcObject = activeCameraStream;
-      activeTrack = activeCameraStream.getVideoTracks()[0] || null;
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode } });
+      if (!wrap.isConnected || wrap.classList.contains('hidden')) {
+        stream.getTracks().forEach(t => t.stop());
+        return;
+      }
+      activeCameraStream = stream;
+      video.srcObject = stream;
+      activeTrack = stream.getVideoTracks()[0] || null;
       if ('BarcodeDetector' in window) {
         const detector = new window.BarcodeDetector({ formats: ['qr_code', 'code_128', 'ean_13', 'code_39'] });
         status.textContent = 'Camera active — scanning for 1D Barcode or QR…';
@@ -1427,14 +1473,19 @@ function openScannerModal(initialMode = 'inspect') {
         };
         requestAnimationFrame(tick);
       } else {
-        status.textContent = 'Camera open (BarcodeDetector unsupported in this browser — use USB gun or manual input above).';
+        status.textContent = 'Camera open (BarcodeDetector unsupported here — use Photo or SKU input below).';
       }
     } catch (_) {
-      status.textContent = 'Camera permission unavailable — USB barcode gun & manual SKU input are active above.';
+      stopScannerCameraUI();
+      const box = document.getElementById('scanResultBox');
+      if (box) box.innerHTML = `<div class="text-amber-700">Camera permission unavailable — use <b>Photo</b> or type a SKU below.</div>`;
     }
   }
 
-  document.getElementById('startCamBtn').onclick = startCameraStream;
+  document.getElementById('startCamBtn').onclick = () => {
+    if (activeCameraStream) stopScannerCameraUI();
+    else startCameraStream();
+  };
   document.getElementById('flipCamBtn').onclick = () => { facingMode = facingMode === 'environment' ? 'user' : 'environment'; startCameraStream(); };
   document.getElementById('pauseCamBtn').onclick = (e) => { camPaused = !camPaused; e.target.textContent = camPaused ? 'Resume' : 'Pause'; };
   document.getElementById('torchCamBtn').onclick = async (e) => {
@@ -1695,13 +1746,13 @@ function renderAccountWorkspace() {
       </div>
 
       <!-- Sub-tabs -->
-      <div class="border-b border-slate-200 flex flex-wrap gap-5 text-sm">
+      <div class="border-b border-slate-200 flex flex-nowrap overflow-x-auto no-scrollbar gap-4 sm:gap-5 text-sm whitespace-nowrap">
         ${[
           ['profile', 'My Profile & Preferences'],
           ['warehouse', 'Warehouse & Company'],
           ['security', 'Security & Sessions'],
           ...(canManageTeam ? [['team', `Team & Access Roles (${state.teamMembers.length})`]] : [])
-        ].map(([id, lbl]) => `<button data-acc-sub="${id}" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.accountSubTab===id?'active':''}">${lbl}</button>`).join('')}
+        ].map(([id, lbl]) => `<button data-acc-sub="${id}" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.accountSubTab===id?'active':''}">${lbl}</button>`).join('')}
       </div>
 
       ${state.accountSubTab === 'profile' ? `
@@ -2012,13 +2063,13 @@ function renderInventory() {
       </div>
 
       <!-- Sub-tabs -->
-      <div class="border-b border-slate-200 flex flex-wrap gap-5 text-sm">
-        <button data-inv-sub="items" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.invSubTab==='items'?'active':''}">Item Master (${state.inventory.length})</button>
-        <button data-inv-sub="racks" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.invSubTab==='racks'?'active':''}">Rack &amp; Shelf Map</button>
-        <button data-inv-sub="serials" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.invSubTab==='serials'?'active':''}">Serials (${state.serialNumbers.length})</button>
-        <button data-inv-sub="stocktake" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.invSubTab==='stocktake'?'active':''}">Stocktake</button>
-        <button data-inv-sub="procurement" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.invSubTab==='procurement'?'active':''}">Purchase &amp; Prep (${state.purchaseRequests.length + state.prepOrders.length})</button>
-        <button data-inv-sub="ledger" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.invSubTab==='ledger'?'active':''}">Ledger (${state.stockLedger.length})</button>
+      <div class="border-b border-slate-200 flex flex-nowrap overflow-x-auto no-scrollbar gap-4 sm:gap-5 text-sm whitespace-nowrap">
+        <button data-inv-sub="items" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.invSubTab==='items'?'active':''}">Item Master (${state.inventory.length})</button>
+        <button data-inv-sub="racks" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.invSubTab==='racks'?'active':''}">Rack &amp; Shelf Map</button>
+        <button data-inv-sub="serials" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.invSubTab==='serials'?'active':''}">Serials (${state.serialNumbers.length})</button>
+        <button data-inv-sub="stocktake" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.invSubTab==='stocktake'?'active':''}">Stocktake</button>
+        <button data-inv-sub="procurement" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.invSubTab==='procurement'?'active':''}">Purchase &amp; Prep (${state.purchaseRequests.length + state.prepOrders.length})</button>
+        <button data-inv-sub="ledger" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 shrink-0 ${state.invSubTab==='ledger'?'active':''}">Ledger (${state.stockLedger.length})</button>
       </div>
 
       ${state.invSubTab === 'items' ? `
@@ -2489,7 +2540,7 @@ function openStorageSlotModal(unitId, slotCode) {
       </div>
       <button id="mClose" class="text-slate-400 hover:text-slate-700 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
-    <div class="p-5 space-y-4 text-xs max-h-[78vh] overflow-y-auto">
+    <div class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
       <div class="flex flex-wrap gap-2">
         <button type="button" id="slotPrintBtn" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium inline-flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print Bin Sticker</button>
         <button type="button" id="slotViewCatBtn" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium inline-flex items-center gap-1.5"><i data-lucide="search" class="w-3.5 h-3.5"></i> Filter Catalog (${slotItems.length})</button>
@@ -2934,7 +2985,7 @@ function renderProjects() {
       </div>
 
       <!-- Project Sub-tabs -->
-      <div class="border-b border-slate-200 flex flex-wrap gap-4 sm:gap-5 text-xs sm:text-sm">
+      <div class="border-b border-slate-200 flex flex-nowrap overflow-x-auto no-scrollbar gap-4 sm:gap-5 text-xs sm:text-sm whitespace-nowrap">
         <button data-proj-sub="schools" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.projSubTab==='schools'?'active':''}">Schools & Demand</button>
         <button data-proj-sub="sourcing" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.projSubTab==='sourcing'?'active':''}">Sourcing Matrix</button>
         <button data-proj-sub="stickers" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.projSubTab==='stickers'?'active':''}">3-Tier Stickers (${stickers.length})</button>
@@ -3150,7 +3201,7 @@ function renderStoreAdmin() {
         <div><h1 class="text-xl font-semibold text-slate-900">Storefront & Orders</h1><p class="text-sm text-slate-500">Online orders, UPI payments, and published products — synced live with Inventory.</p></div>
         <button id="openCustomerStoreShortcut" class="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 self-start"><i data-lucide="external-link" class="w-3.5 h-3.5"></i> Preview Customer Store</button>
       </div>
-      <div class="border-b border-slate-200 flex flex-wrap gap-6 text-sm">
+      <div class="border-b border-slate-200 flex flex-nowrap overflow-x-auto no-scrollbar gap-5 sm:gap-6 text-sm whitespace-nowrap">
         <button data-sa-sub="orders" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.storeAdminSubTab==='orders'?'active':''}">Orders (${state.storeOrders.length})</button>
         <button data-sa-sub="quotes" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.storeAdminSubTab==='quotes'?'active':''}">Bulk Quotes (${state.institutionalQuotes.length})</button>
         <button data-sa-sub="catalog" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.storeAdminSubTab==='catalog'?'active':''}">Published Catalog (${state.inventory.filter(i => i.storefrontPublished).length})</button>
@@ -3660,7 +3711,7 @@ function bindViewEvents() {
         <div><h3 class="font-semibold text-sm text-slate-900">${esc(it.name)}</h3><div class="text-[11px] font-mono text-indigo-600">${esc(it.sku)} · ${esc(it.category)}</div></div>
         <button id="mClose" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
-      <div class="p-5 space-y-4 text-xs max-h-[78vh] overflow-y-auto">
+      <div class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
         <div class="grid sm:grid-cols-3 gap-4 items-center">
           <div>${itemThumbHtml(it, 'h-32')}</div>
           <div class="sm:col-span-2 grid grid-cols-3 gap-2">
@@ -4007,7 +4058,7 @@ function bindViewEvents() {
           <button type="button" data-im-tab="details" class="im-tab pb-2 border-b-2 font-medium border-indigo-600 text-indigo-600">Item Details</button>
           <button type="button" data-im-tab="history" class="im-tab pb-2 border-b-2 font-medium border-transparent text-slate-500 hover:text-slate-800">Stock Ledger History (${itemLedger.length})</button>
         </div>` : ''}
-      <form id="itemForm" class="p-5 space-y-3.5 text-xs max-h-[76vh] overflow-y-auto">
+      <form id="itemForm" class="p-4 sm:p-5 space-y-3.5 text-xs flex-1 min-h-0 overflow-y-auto">
         <div id="imDetailsPane" class="space-y-3.5">
           <datalist id="invCategoryList">${existingCats.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>
           <datalist id="invLocationList">${existingLocs.map(l => `<option value="${esc(l)}"></option>`).join('')}</datalist>
@@ -4534,7 +4585,7 @@ function bindViewEvents() {
           <div><h3 class="font-semibold text-sm text-slate-900">Customize &amp; Print Label — ${esc(code)}</h3><p class="text-[11px] text-slate-500">Adjust code format, size, and which fields appear on the sticker.</p></div>
           <button id="mClose" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
-        <div class="p-5 space-y-4 text-xs">
+        <div class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
           <!-- Controls -->
           <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4604,7 +4655,7 @@ function bindViewEvents() {
           <div><h3 class="font-semibold text-sm text-slate-900">Batch Label &amp; Sticker Studio</h3><p class="text-[11px] text-slate-500">Customize format, code size, data fields, and print A4 sticker sheets.</p></div>
           <button id="mClose" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
         </div>
-        <div class="p-5 space-y-4 text-xs max-h-[80vh] overflow-y-auto">
+        <div class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
           <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex flex-wrap items-center gap-2">
