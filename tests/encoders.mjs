@@ -46,10 +46,18 @@ export function encodeCode128B(rawText) {
 
 export function makeBarcode1DSvg(code, width = 200, height = 46) {
   const { text, bars, totalModules } = encodeCode128B(code);
-  const barH = Math.max(18, height - 14);
-  const rects = bars.map(b => `<rect x="${b.x}" y="2" width="${b.w}" height="${barH}" fill="#0F172A"/>`).join('');
+  const scaleX = width / totalModules;
+  const padTop = Math.max(2, Math.round(height * 0.06));
+  const rawFont = Math.round(height * 0.21);
+  const maxFontForWidth = Math.floor((width * 0.82) / Math.max(1, text.length * 0.62));
+  const fontSize = Math.max(7, Math.min(rawFont, maxFontForWidth));
+  const textGap = Math.max(2, Math.round(height * 0.06));
+  const padBot = Math.max(2, Math.round(height * 0.05));
+  const barH = Math.max(14, height - padTop - fontSize - textGap - padBot);
+  const textY = height - padBot;
+  const rects = bars.map(b => `<rect x="${(b.x * scaleX).toFixed(2)}" y="${padTop}" width="${(b.w * scaleX).toFixed(2)}" height="${barH}" fill="#0F172A"/>`).join('');
   const safeText = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalModules} ${height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" class="bg-white border border-slate-200 rounded"><rect width="${totalModules}" height="${height}" fill="#FFFFFF"/>${rects}<text x="${totalModules / 2}" y="${height - 2}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#0F172A">${safeText}</text></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" class="max-w-full h-auto bg-white border border-slate-200 rounded"><rect width="${width}" height="${height}" fill="#FFFFFF"/>${rects}<text x="${width / 2}" y="${textY}" text-anchor="middle" shape-rendering="auto" font-family="JetBrains Mono, ui-monospace, monospace" font-size="${fontSize}" font-weight="500" fill="#0F172A">${safeText}</text></svg>`;
 }
 
 // ==================== ISO/IEC 18004 QR CODE MODEL 2 (ECC-M, V1-V10) ====================

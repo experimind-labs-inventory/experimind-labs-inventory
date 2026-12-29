@@ -123,6 +123,20 @@ test('ISO Code128-B encoder generates valid Start B, modulo-103 checksum, Stop, 
   assert.equal(res.checkVal, sum % 103);
   const svg = makeBarcode1DSvg('EL-101');
   assert.ok(svg.includes('<svg') && svg.includes('EL-101'));
+  // Verify bars, viewBox, and text font-size scale proportionally across label sizes (S -> XL)
+  const svgS = makeBarcode1DSvg('EL-101', 150, 38);
+  const svgXL = makeBarcode1DSvg('EL-101', 336, 86);
+  const fontS = Number(svgS.match(/font-size="(\d+)"/)[1]);
+  const fontXL = Number(svgXL.match(/font-size="(\d+)"/)[1]);
+  const barHS = Number(svgS.match(/height="(\d+)" fill="#0F172A"/)[1]);
+  const barHXL = Number(svgXL.match(/height="(\d+)" fill="#0F172A"/)[1]);
+  assert.ok(svgS.includes('viewBox="0 0 150 38"'));
+  assert.ok(svgXL.includes('viewBox="0 0 336 86"'));
+  assert.ok(fontXL > fontS * 2, `expected XL font (${fontXL}) > 2x S font (${fontS})`);
+  assert.ok(barHXL > barHS * 2, `expected XL bar height (${barHXL}) > 2x S bar height (${barHS})`);
+  const firstBarXS = Number(svgS.match(/<rect x="([\d.]+)"/)[1]);
+  const firstBarXXL = Number(svgXL.match(/<rect x="([\d.]+)"/)[1]);
+  assert.ok(firstBarXXL > firstBarXS * 2, 'expected barcode bar coordinates to scale horizontally with label width');
 });
 
 test('ISO QR Code Model 2 encoder builds valid matrix with finder patterns & SVG for UPI URI', () => {

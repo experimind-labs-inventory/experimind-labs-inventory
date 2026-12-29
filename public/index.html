@@ -550,19 +550,30 @@ function makeBarcode1DSvg(code, width = 200, height = 46) {
   codes.push(checksum % 103);
   codes.push(106);
   const quiet = 10;
-  let x = quiet;
-  const barH = Math.max(18, height - 14);
-  const rects = [];
+  let modX = quiet;
+  const rawBars = [];
   for (const c of codes) {
     const pat = CODE128_PATTERNS[c];
     for (let j = 0; j < pat.length; j++) {
       const w = Number(pat[j]);
-      if (j % 2 === 0) rects.push(`<rect x="${x}" y="2" width="${w}" height="${barH}" fill="#0F172A"/>`);
-      x += w;
+      if (j % 2 === 0) rawBars.push([modX, w]);
+      modX += w;
     }
   }
-  const totalW = x + quiet;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" class="bg-white border border-slate-200 rounded"><rect width="${totalW}" height="${height}" fill="#FFFFFF"/>${rects.join('')}<text x="${totalW / 2}" y="${height - 2}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="9" fill="#0F172A">${esc(str)}</text></svg>`;
+  const totalMods = modX + quiet;
+  const scaleX = width / totalMods;
+  const padTop = Math.max(2, Math.round(height * 0.06));
+  const rawFont = Math.round(height * 0.21);
+  const maxFontForWidth = Math.floor((width * 0.82) / Math.max(1, str.length * 0.62));
+  const fontSize = Math.max(7, Math.min(rawFont, maxFontForWidth));
+  const textGap = Math.max(2, Math.round(height * 0.06));
+  const padBot = Math.max(2, Math.round(height * 0.05));
+  const barH = Math.max(14, height - padTop - fontSize - textGap - padBot);
+  const textY = height - padBot;
+  const rects = rawBars.map(([bx, bw]) =>
+    `<rect x="${(bx * scaleX).toFixed(2)}" y="${padTop}" width="${(bw * scaleX).toFixed(2)}" height="${barH}" fill="#0F172A"/>`
+  );
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}" preserveAspectRatio="xMidYMid meet" shape-rendering="crispEdges" class="max-w-full h-auto bg-white border border-slate-200 rounded"><rect width="${width}" height="${height}" fill="#FFFFFF"/>${rects.join('')}<text x="${width / 2}" y="${textY}" text-anchor="middle" shape-rendering="auto" font-family="JetBrains Mono, ui-monospace, monospace" font-size="${fontSize}" font-weight="500" fill="#0F172A">${esc(str)}</text></svg>`;
 }
 
 const QR_GF_EXP = new Uint8Array(512);
@@ -3967,10 +3978,10 @@ function bindViewEvents() {
 
   // Printable 1D Barcode + QR Label Modal
   const LABEL_SIZES = {
-    S:  { label: 'Compact (S)',  qr: 68,  bw: 150, bh: 32 },
-    M:  { label: 'Standard (M)', qr: 100, bw: 205, bh: 42 },
-    L:  { label: 'Large (L)',    qr: 136, bw: 260, bh: 52 },
-    XL: { label: 'XL Crate',     qr: 176, bw: 320, bh: 64 }
+    S:  { label: 'Compact (S)',  qr: 68,  bw: 150, bh: 38, pad: 'p-2.5', gap: 'gap-1',   nameCls: 'text-[10px]', metaCls: 'text-[9px]',  noteCls: 'text-[9px] px-1.5 py-0.5', maxW: 'max-w-[170px]' },
+    M:  { label: 'Standard (M)', qr: 100, bw: 205, bh: 52, pad: 'p-3.5', gap: 'gap-1.5', nameCls: 'text-xs',     metaCls: 'text-[11px]', noteCls: 'text-[10px] px-2 py-0.5',  maxW: 'max-w-[230px]' },
+    L:  { label: 'Large (L)',    qr: 136, bw: 268, bh: 68, pad: 'p-4',   gap: 'gap-2',   nameCls: 'text-sm',     metaCls: 'text-xs',     noteCls: 'text-[11px] px-2.5 py-1',  maxW: 'max-w-[295px]' },
+    XL: { label: 'XL Crate',     qr: 176, bw: 336, bh: 86, pad: 'p-5',   gap: 'gap-2.5', nameCls: 'text-base',   metaCls: 'text-sm',     noteCls: 'text-xs px-3 py-1',        maxW: 'max-w-[365px]' }
   };
 
   function renderLabelCardMarkup(itemOrMeta, cfg = state.labelConfig, fmt = state.labelFormat) {
@@ -3987,12 +3998,12 @@ function bindViewEvents() {
     if (cfg.showLocation && loc) subParts.push(loc);
     if (cfg.showPrice && price != null) subParts.push('₹' + Number(price).toLocaleString('en-IN'));
     return `
-      <div class="bg-white border border-slate-200 rounded-xl p-4 inline-flex flex-col items-center text-center gap-2 shadow-2xs max-w-full">
+      <div class="bg-white border border-slate-200 rounded-xl ${sz.pad} inline-flex flex-col items-center text-center ${sz.gap} shadow-2xs max-w-full">
         ${fmt !== '1d' ? makeQrSvg(qrPayload, sz.qr) : ''}
         ${fmt !== 'qr' ? makeBarcode1DSvg(sku, sz.bw, sz.bh) : ''}
-        ${cfg.showName && name ? `<div class="text-xs font-semibold text-slate-900 leading-tight max-w-[260px]">${esc(name)}</div>` : ''}
-        ${subParts.length ? `<div class="text-[11px] font-mono text-slate-500 leading-tight max-w-[260px]">${esc(subParts.join(' · '))}</div>` : ''}
-        ${cfg.customText ? `<div class="text-[10px] font-medium text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">${esc(cfg.customText)}</div>` : ''}
+        ${cfg.showName && name ? `<div class="${sz.nameCls} font-semibold text-slate-900 leading-tight ${sz.maxW}">${esc(name)}</div>` : ''}
+        ${subParts.length ? `<div class="${sz.metaCls} font-mono text-slate-500 leading-tight ${sz.maxW}">${esc(subParts.join(' · '))}</div>` : ''}
+        ${cfg.customText ? `<div class="${sz.noteCls} font-medium text-indigo-700 bg-indigo-50 rounded">${esc(cfg.customText)}</div>` : ''}
       </div>
     `;
   }
