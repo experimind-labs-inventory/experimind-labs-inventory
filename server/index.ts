@@ -33,6 +33,8 @@ const needsSsl =
 const pool = new Pool({
   connectionString: dbUrl || undefined,
   max: IS_VERCEL ? 5 : 10,
+  idleTimeoutMillis: 30000,
+  keepAlive: true,
   ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {})
 });
 const PORT = Number(process.env.PORT || 3100);
@@ -145,10 +147,34 @@ function formatLocation(r: Record<string, unknown>): string {
   return parts.length ? parts.join(' · ') : 'Main Store';
 }
 
+const INV_SELECT_COLS = `
+  id, sku, name, category, unit, description,
+  CASE WHEN image_url LIKE 'data:image/%' THEN '__inline__' ELSE COALESCE(image_url, '') END AS image_url,
+  rack, shelf, box, stock_verified, on_hand, reserved_qty, reorder_point,
+  unit_price_inr, storefront_visible, storefront_price_inr, assigned_kit_name,
+  is_common, serial_tracked, mpn, manufacturer, package_footprint,
+  mounting_type, datasheet_url, is_kit, kit_template_id, updated_at
+`;
+
+function validateInlineImage(raw: unknown): string | null {
+  const s = String(raw || '').trim();
+  if (!s.startsWith('data:')) return s;
+  const match = s.match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
+  if (!match) return null;
+  const bufLen = Buffer.byteLength(match[2], 'base64');
+  if (bufLen > 4 * 1024 * 1024) return null;
+  return s;
+}
+
 function mapInvRow(r: Record<string, unknown>) {
   const reorder = Number(r.reorder_point ?? 5);
   const storeVisible = Boolean(r.storefront_visible);
   const storePriceVal = r.storefront_price_inr === null || r.storefront_price_inr === undefined ? null : Number(r.storefront_price_inr);
+  const rawImg = String(r.image_url || '');
+  const updatedTs = r.updated_at ? new Date(String(r.updated_at)).getTime() : 0;
+  const imageUrl = (rawImg === '__inline__' || rawImg.startsWith('data:image/'))
+    ? `/api/inventory/${encodeURIComponent(String(r.sku))}/image?v=${updatedTs}`
+    : rawImg;
   return {
     id: `item-${r.id}`,
     sku: r.sku,
@@ -156,7 +182,7 @@ function mapInvRow(r: Record<string, unknown>) {
     category: r.category,
     unit: r.unit,
     description: r.description || '',
-    imageUrl: r.image_url || '',
+    imageUrl,
     location: formatLocation(r),
     rack: r.rack || '',
     shelf: r.shelf || '',
@@ -223,7 +249,7 @@ function mapUserRow(r: Record<string, unknown>) {
 app.get('/api/bootstrap', authGuard, async (req, res) => {
   try {
     const user = (req as express.Request & { user?: { id: number; role: string } }).user!;
-    const invQ = await pool.query('SELECT * FROM inventory_items ORDER BY id ASC');
+    const invQ = await pool.query(`SELECT ${INV_SELECT_COLS} FROM inventory_items ORDER BY id ASC`);
     const inventory = invQ.rows.map(mapInvRow);
     const [ledgerQ, serialQ, kitsQ, projQ, ordersQ, prQ, prepQ, quoteQ, usersQ, layoutQ] = await Promise.all([
       pool.query(`SELECT l.*, i.name AS item_name FROM stock_ledger l LEFT JOIN inventory_items i ON i.sku = l.sku ORDER BY l.created_at DESC LIMIT 200`),
@@ -302,8 +328,25 @@ app.get('/api/bootstrap', authGuard, async (req, res) => {
 
 // ==================== INVENTORY & LOCAL IMAGE UPLOADS ====================
 app.get('/api/inventory', authGuard, async (_req, res) => {
-  const { rows } = await pool.query('SELECT * FROM inventory_items ORDER BY id ASC');
+  const { rows } = await pool.query(`SELECT ${INV_SELECT_COLS} FROM inventory_items ORDER BY id ASC`);
   res.json(rows.map(mapInvRow));
+});
+
+// Serve inline base64 images as binary with private long-term caching (keeps /api/bootstrap & /api/inventory tiny)
+app.get('/api/inventory/:sku/image', authGuard, async (req, res) => {
+  try {
+    const { rows } = await pool.query('SELECT image_url FROM inventory_items WHERE sku = $1', [req.params.sku]);
+    const raw = String(rows[0]?.image_url || '');
+    const match = raw.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,(.+)$/i);
+    if (!match) return res.status(404).end();
+    const mime = match[1].toLowerCase() === 'image/jpg' ? 'image/jpeg' : match[1].toLowerCase();
+    const buf = Buffer.from(match[2], 'base64');
+    res.setHeader('Content-Type', mime);
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    res.send(buf);
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
 });
 
 app.get('/api/storage-layout', authGuard, async (_req, res) => {
@@ -357,6 +400,8 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
   let sku = String(b.sku || '').trim();
   const name = String(b.name || '').trim();
   if (!name) return res.status(400).json({ error: 'Item name is required.' });
+  const validatedImg = validateInlineImage(b.imageUrl);
+  if (validatedImg === null) return res.status(400).json({ error: 'Image must be a PNG, JPEG, or WebP under 4 MB.' });
   const loc = parseLocationParts(b);
   const reorderPoint = Number(b.minStock ?? b.reorderPoint ?? 5);
   const storeVisible = Boolean(b.storefrontPublished ?? b.storefrontVisible);
@@ -365,6 +410,40 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
   const initialOnHand = hasInitialOnHand ? Math.max(0, Math.floor(Number(b.onHand))) : null;
   const stockVerified = initialOnHand !== null && !Number.isNaN(initialOnHand);
   const actor = (req as express.Request & { user?: { name: string } }).user?.name || 'Admin';
+
+  const insertSql = `INSERT INTO inventory_items (
+         sku, name, category, unit, description, image_url, rack, shelf, box,
+         stock_verified, on_hand, reorder_point, unit_price_inr,
+         storefront_visible, storefront_price_inr, assigned_kit_name, is_common, serial_tracked,
+         mpn, manufacturer, package_footprint, mounting_type, datasheet_url
+       )
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING ${INV_SELECT_COLS}`;
+  const buildVals = (s: string) => [
+    s, name, String(b.category || '').trim() || 'General', String(b.unit || '').trim() || 'pcs',
+    String(b.description || ''), validatedImg,
+    loc.rack, loc.shelf, loc.box,
+    stockVerified, stockVerified ? initialOnHand : null,
+    Number.isNaN(reorderPoint) ? 5 : reorderPoint,
+    b.unitPrice === '' || b.unitPrice === undefined ? null : b.unitPrice,
+    storeVisible, storePrice === '' || storePrice === undefined ? null : storePrice,
+    String(b.assignedKit || ''), Boolean(b.isCommon), Boolean(b.serialTracked),
+    String(b.mpn || ''), String(b.manufacturer || ''), String(b.footprint || ''),
+    String(b.mountingType || 'THT'), String(b.datasheetUrl || '')
+  ];
+
+  // Fast path: when SKU is provided and no opening stock ledger entry is needed, run a single SQL round-trip.
+  if (sku && !stockVerified) {
+    try {
+      const { rows } = await pool.query(insertSql, buildVals(sku));
+      return res.status(201).json(mapInvRow(rows[0]));
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string };
+      if (pgErr?.code === '23505') {
+        return res.status(409).json({ error: `SKU ${sku} already exists. Click Auto or leave SKU blank to generate the next one.` });
+      }
+      return res.status(400).json({ error: String(err) });
+    }
+  }
 
   const client = await pool.connect();
   try {
@@ -376,27 +455,7 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
       );
       sku = `EL-${seqRows[0]?.next_num || 1}`;
     }
-    const { rows } = await client.query(
-      `INSERT INTO inventory_items (
-         sku, name, category, unit, description, image_url, rack, shelf, box,
-         stock_verified, on_hand, reorder_point, unit_price_inr,
-         storefront_visible, storefront_price_inr, assigned_kit_name, is_common, serial_tracked,
-         mpn, manufacturer, package_footprint, mounting_type, datasheet_url
-       )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
-      [
-        sku, name, String(b.category || '').trim() || 'General', String(b.unit || '').trim() || 'pcs',
-        String(b.description || ''), String(b.imageUrl || ''),
-        loc.rack, loc.shelf, loc.box,
-        stockVerified, stockVerified ? initialOnHand : null,
-        Number.isNaN(reorderPoint) ? 5 : reorderPoint,
-        b.unitPrice === '' || b.unitPrice === undefined ? null : b.unitPrice,
-        storeVisible, storePrice === '' || storePrice === undefined ? null : storePrice,
-        String(b.assignedKit || ''), Boolean(b.isCommon), Boolean(b.serialTracked),
-        String(b.mpn || ''), String(b.manufacturer || ''), String(b.footprint || ''),
-        String(b.mountingType || 'THT'), String(b.datasheetUrl || '')
-      ]
-    );
+    const { rows } = await client.query(insertSql, buildVals(sku));
     if (stockVerified && initialOnHand !== null) {
       await client.query(
         'INSERT INTO stock_ledger (sku, movement_type, delta, balance_before, balance_after, reference_code, note, actor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
@@ -419,6 +478,10 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
 
 app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
   const b = req.body || {};
+  const rawImgParam = b.imageUrl === undefined ? null : validateInlineImage(b.imageUrl);
+  if (b.imageUrl !== undefined && rawImgParam === null) {
+    return res.status(400).json({ error: 'Image must be a PNG, JPEG, or WebP under 4 MB.' });
+  }
   const hasLoc = b.location !== undefined || b.rack !== undefined || b.shelf !== undefined || b.box !== undefined;
   const loc = parseLocationParts(b);
   const reorderVal = b.minStock ?? b.reorderPoint ?? null;
@@ -434,7 +497,7 @@ app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
            category = COALESCE($3, category),
            unit = COALESCE($4, unit),
            description = COALESCE($5, description),
-           image_url = COALESCE($6, image_url),
+           image_url = CASE WHEN $6::text IS NULL OR $6::text LIKE '/api/inventory/%' THEN image_url ELSE $6::text END,
            rack = CASE WHEN $7::boolean THEN $8 ELSE rack END,
            shelf = CASE WHEN $7::boolean THEN $9 ELSE shelf END,
            box = CASE WHEN $7::boolean THEN $10 ELSE box END,
@@ -451,11 +514,11 @@ app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
            mounting_type = COALESCE($23, mounting_type),
            datasheet_url = COALESCE($24, datasheet_url),
            updated_at = NOW()
-       WHERE sku = $1 RETURNING *`,
+       WHERE sku = $1 RETURNING ${INV_SELECT_COLS}`,
       [
         req.params.sku,
         b.name ?? null, b.category ?? null, b.unit ?? null,
-        b.description ?? null, b.imageUrl ?? null,
+        b.description ?? null, rawImgParam,
         hasLoc, loc.rack, loc.shelf, loc.box,
         reorderVal === null ? null : Number(reorderVal),
         unitPriceProvided, unitPriceProvided ? (b.unitPrice === '' ? null : b.unitPrice) : null,
@@ -773,7 +836,7 @@ app.put('/api/projects/:id', staffGuard, async (req, res) => {
 
 // ==================== PUBLIC STOREFRONT & ADMIN QUEUE ====================
 app.get('/api/store/catalog', authGuard, async (_req, res) => {
-  const { rows } = await pool.query('SELECT * FROM inventory_items WHERE storefront_visible = TRUE ORDER BY id ASC');
+  const { rows } = await pool.query(`SELECT ${INV_SELECT_COLS} FROM inventory_items WHERE storefront_visible = TRUE ORDER BY id ASC`);
   res.json(rows.map(mapInvRow));
 });
 

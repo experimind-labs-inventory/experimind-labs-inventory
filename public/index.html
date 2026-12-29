@@ -3959,7 +3959,7 @@ function bindViewEvents() {
     return dataUrl;
   }
 
-  async function compressImageFileToDataUrl(file, maxDim = 1024, quality = 0.82) {
+  async function compressImageFileToDataUrl(file, maxDim = 800, quality = 0.78) {
     const objUrl = URL.createObjectURL(file);
     try {
       const img = await new Promise((resolve, reject) => {
@@ -4097,7 +4097,7 @@ function bindViewEvents() {
                 <input name="imageUrl" id="itemImgUrlInp" value="${esc(it.imageUrl || '')}" placeholder="Or paste an image URL (https://…)" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs" />
                 <input type="file" id="itemImgFileInp" accept="image/*" class="hidden" />
                 <input type="file" id="itemImgCamInp" accept="image/*" capture="environment" class="hidden" />
-                <div class="text-[10px] text-slate-400">Photos are automatically resized &amp; compressed (JPEG, max 1024px) for fast upload.</div>
+                <div class="text-[10px] text-slate-400">Photos are automatically resized &amp; compressed (JPEG, max 800px) for fast upload.</div>
               </div>
             </div>
             <div id="itemCamOverlay" class="hidden rounded-xl overflow-hidden border border-slate-300 bg-slate-900">
@@ -4207,7 +4207,7 @@ function bindViewEvents() {
       imgUrlInp.value = clean;
       removePhotoBtn.classList.toggle('hidden', !clean);
       removePhotoBtn.classList.toggle('inline-flex', !!clean);
-      if (clean && (/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(clean) || /^https?:\/\//i.test(clean) || clean.startsWith('/uploads/'))) {
+      if (clean && (/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(clean) || /^https?:\/\//i.test(clean) || clean.startsWith('/uploads/') || clean.startsWith('/api/inventory/'))) {
         const img = document.createElement('img');
         img.src = clean;
         img.alt = 'Item photo preview';
@@ -4221,7 +4221,7 @@ function bindViewEvents() {
     async function handleSelectedImageFile(f) {
       if (!f) return;
       try {
-        const dataUrl = await compressImageFileToDataUrl(f, 1024, 0.82);
+        const dataUrl = await compressImageFileToDataUrl(f, 800, 0.78);
         setItemPhotoPreview(dataUrl);
         showToast('Photo ready (compressed for fast upload)', 'teal');
       } catch {
@@ -4300,7 +4300,7 @@ function bindViewEvents() {
         return;
       }
       try {
-        const dataUrl = canvasExportJpeg(camVideo, camVideo.videoWidth, camVideo.videoHeight, 1024, 0.82);
+        const dataUrl = canvasExportJpeg(camVideo, camVideo.videoWidth, camVideo.videoHeight, 800, 0.78);
         setItemPhotoPreview(dataUrl);
         closeItemCameraOverlay();
         showToast('Photo captured and compressed', 'teal');
@@ -4355,13 +4355,15 @@ function bindViewEvents() {
           patch.stockVerified = false;
         }
       }
-      if (submitBtn) submitBtn.disabled = true;
+      const origSubmitLabel = submitBtn ? submitBtn.textContent : '';
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = isEdit ? 'Saving…' : 'Adding…';
+      }
       try {
         let saved = isEdit ? { ...existingItem, ...patch } : { sku, ...patch, reserved: 0 };
         if (EL_API.connected) {
-          if (saved.imageUrl && saved.imageUrl.startsWith('data:image/')) {
-            saved.imageUrl = await EL_API.uploadImageDataUrl(saved.imageUrl, saved.sku || 'item-photo');
-          }
+          // Send compressed image in one single round-trip; backend returns a cacheable /api/inventory/:sku/image URL.
           const persisted = await EL_API.syncItem(saved, isEdit);
           if (persisted) saved = { ...saved, ...persisted };
           if (!isEdit && saved.stockVerified) {
@@ -4392,7 +4394,10 @@ function bindViewEvents() {
       } catch (err) {
         showToast(err?.message || 'Failed to save item', 'rose');
       } finally {
-        if (submitBtn) submitBtn.disabled = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = origSubmitLabel;
+        }
       }
     };
   }
