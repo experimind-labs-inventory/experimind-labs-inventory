@@ -305,9 +305,9 @@ app.get('/api/inventory', authGuard, async (_req, res) => {
 
 app.post('/api/inventory', staffGuard, async (req, res) => {
   const b = req.body || {};
-  const sku = String(b.sku || '').trim();
+  let sku = String(b.sku || '').trim();
   const name = String(b.name || '').trim();
-  if (!sku || !name) return res.status(400).json({ error: 'SKU and name are required.' });
+  if (!name) return res.status(400).json({ error: 'Item name is required.' });
   const loc = parseLocationParts(b);
   const reorderPoint = Number(b.minStock ?? b.reorderPoint ?? 5);
   const storeVisible = Boolean(b.storefrontPublished ?? b.storefrontVisible);
@@ -320,6 +320,13 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    if (!sku) {
+      await client.query('SELECT pg_advisory_xact_lock(840323)');
+      const { rows: seqRows } = await client.query(
+        "SELECT COALESCE(MAX(SUBSTRING(sku FROM 4)::int), 0) + 1 AS next_num FROM inventory_items WHERE sku ~ '^EL-[0-9]+$'"
+      );
+      sku = `EL-${seqRows[0]?.next_num || 1}`;
+    }
     const { rows } = await client.query(
       `INSERT INTO inventory_items (
          sku, name, category, unit, description, image_url, rack, shelf, box,
@@ -329,7 +336,7 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
        )
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
       [
-        sku, name, String(b.category || 'General').trim(), String(b.unit || 'pcs').trim(),
+        sku, name, String(b.category || '').trim() || 'General', String(b.unit || '').trim() || 'pcs',
         String(b.description || ''), String(b.imageUrl || ''),
         loc.rack, loc.shelf, loc.box,
         stockVerified, stockVerified ? initialOnHand : null,
@@ -349,8 +356,12 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
     }
     await client.query('COMMIT');
     res.status(201).json(mapInvRow(rows[0]));
-  } catch (err) {
+  } catch (err: unknown) {
     await client.query('ROLLBACK');
+    const pgErr = err as { code?: string };
+    if (pgErr?.code === '23505') {
+      return res.status(409).json({ error: `SKU ${sku} already exists. Click Auto or leave SKU blank to generate the next one.` });
+    }
     res.status(400).json({ error: String(err) });
   } finally {
     client.release();

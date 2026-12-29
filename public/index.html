@@ -3405,19 +3405,78 @@ function bindViewEvents() {
     showToast(`Exported ${state.inventory.length} items to CSV`, 'teal');
   });
 
-  // Add / Edit Item Modal (with Image URL + Local Image Upload)
+  // Auto-SKU & Image Compression Helpers
+  function suggestNextSku() {
+    let maxNum = 0;
+    for (const item of state.inventory) {
+      const m = String(item.sku || '').match(/^EL-(\d+)$/i);
+      if (m) {
+        const n = Number(m[1]);
+        if (n > maxNum) maxNum = n;
+      }
+    }
+    return `EL-${maxNum + 1}`;
+  }
+
+  function canvasExportJpeg(source, srcW, srcH, maxDim = 1024, quality = 0.82) {
+    const scale = Math.min(1, maxDim / Math.max(srcW || 1, srcH || 1));
+    const w = Math.max(1, Math.round(srcW * scale));
+    const h = Math.max(1, Math.round(srcH * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(source, 0, 0, w, h);
+    let dataUrl = canvas.toDataURL('image/jpeg', quality);
+    if (dataUrl.length > 2_800_000 && (maxDim > 800 || quality > 0.72)) {
+      dataUrl = canvasExportJpeg(source, srcW, srcH, 800, 0.72);
+    }
+    return dataUrl;
+  }
+
+  async function compressImageFileToDataUrl(file, maxDim = 1024, quality = 0.82) {
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Could not decode image file.'));
+        el.src = objUrl;
+      });
+      return canvasExportJpeg(img, img.naturalWidth || img.width, img.naturalHeight || img.height, maxDim, quality);
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+  }
+
+  function closeItemCameraOverlay() {
+    stopCamera();
+    const overlay = document.getElementById('itemCamOverlay');
+    const video = document.getElementById('itemCamVideo');
+    if (video) video.srcObject = null;
+    if (overlay) overlay.classList.add('hidden');
+  }
+
+  // Add / Edit Item Modal (Auto-SKU + Smart Defaults + Live Camera Capture & Compressed Upload)
   function openItemModal(existingItem = null) {
     if (!requireAdminIfConnected(() => openItemModal(existingItem))) return;
     const isEdit = !!existingItem;
     const it = existingItem || {};
+    const suggestedSku = isEdit ? '' : suggestNextSku();
+    const existingCats = [...new Set(['General', ...state.inventory.map(x => (x.category || '').trim()).filter(Boolean)])].sort();
+    const existingLocs = [...new Set(['Main Store', ...state.inventory.map(x => (x.location || '').trim()).filter(Boolean)])].sort();
     let modalTab = 'details';
+    let camFacingMode = 'environment';
     const itemLedger = isEdit ? state.stockLedger.filter(m => m.sku === it.sku).slice(0, 20) : [];
 
     openModal(`
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
         <div>
           <h3 class="font-semibold text-sm text-slate-900">${isEdit ? 'Edit Item — ' + esc(it.sku) : 'Add New Inventory Item'}</h3>
-          <div class="text-[11px] text-slate-500">${isEdit ? esc(it.name) : 'Leave Initial Stock blank for Pending Stocktake, or enter a verified opening count.'}</div>
+          <div class="text-[11px] text-slate-500">${isEdit ? esc(it.name) : 'Only Item Name is required — SKU, Category, Unit, Location &amp; Min Stock auto-fill.'}</div>
         </div>
         <button id="mClose" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
@@ -3428,14 +3487,20 @@ function bindViewEvents() {
         </div>` : ''}
       <form id="itemForm" class="p-5 space-y-3.5 text-xs max-h-[76vh] overflow-y-auto">
         <div id="imDetailsPane" class="space-y-3.5">
+          <datalist id="invCategoryList">${existingCats.map(c => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+          <datalist id="invLocationList">${existingLocs.map(l => `<option value="${esc(l)}"></option>`).join('')}</datalist>
+
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
             <div>
-              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">SKU / Asset ID *</label>
-              <input name="sku" required ${isEdit ? 'readonly' : ''} value="${esc(it.sku || '')}" placeholder="e.g. EL-323" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono ${isEdit ? 'bg-slate-50 text-slate-500' : ''}" />
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">${isEdit ? 'SKU / Asset ID' : 'SKU / Asset ID (Auto)'}</label>
+              <div class="flex gap-1.5">
+                <input name="sku" id="itemSkuInp" ${isEdit ? 'readonly' : ''} value="${esc(isEdit ? (it.sku || '') : suggestedSku)}" placeholder="Auto (e.g. ${esc(suggestedSku)})" class="w-full min-w-0 px-3 py-2 border border-slate-200 rounded-lg font-mono ${isEdit ? 'bg-slate-50 text-slate-500' : 'bg-white'}" />
+                ${!isEdit ? `<button type="button" id="autoSkuBtn" title="Generate next available SKU" class="px-2.5 py-2 border border-slate-200 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 shrink-0 flex items-center gap-1 font-medium"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">Auto</span></button>` : ''}
+              </div>
             </div>
             <div>
-              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Category *</label>
-              <input name="category" required value="${esc(it.category || '')}" placeholder="e.g. Electronics, STEM Kits" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Category</label>
+              <input name="category" list="invCategoryList" value="${esc(it.category || (isEdit ? '' : 'General'))}" placeholder="General" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
             </div>
             <div class="col-span-2 sm:col-span-1">
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Unit</label>
@@ -3458,7 +3523,7 @@ function bindViewEvents() {
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div class="col-span-2">
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Rack / Shelf / Box Location</label>
-              <input name="location" value="${esc(it.location || '')}" placeholder="e.g. Rack A · Shelf 2 · Box 4" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+              <input name="location" list="invLocationList" value="${esc(it.location || '')}" placeholder="Main Store (e.g. Rack A · Shelf 2 · Box 4)" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
             </div>
             <div>
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Min Stock</label>
@@ -3490,13 +3555,44 @@ function bindViewEvents() {
             </div>`}
           </div>
 
-          <!-- Item Photo with Preview & Upload -->
-          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center gap-3">
-            <div id="itemPhotoPreviewWrap" class="w-16 h-16 shrink-0">${itemThumbHtml(it, 'h-16')}</div>
-            <div class="flex-1 space-y-2 min-w-0">
-              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Item Photo (URL or Local Upload)</label>
-              <input name="imageUrl" id="itemImgUrlInp" value="${esc(it.imageUrl || '')}" placeholder="https://… or choose a photo below" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs" />
-              <input type="file" id="itemImgFileInp" accept="image/*" class="text-[11px] text-slate-500 w-full" />
+          <!-- Item Photo with Preview, Live Camera Capture & Compressed Upload -->
+          <div class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+            <div class="flex items-start gap-3">
+              <div id="itemPhotoPreviewWrap" class="w-16 h-16 shrink-0">${itemThumbHtml(it, 'h-16')}</div>
+              <div class="flex-1 space-y-2 min-w-0">
+                <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Item Photo (Camera, Upload, or URL)</label>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" id="itemTakePhotoBtn" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium inline-flex items-center gap-1.5">
+                    <i data-lucide="camera" class="w-3.5 h-3.5"></i> Take Photo
+                  </button>
+                  <label for="itemImgFileInp" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium inline-flex items-center gap-1.5 cursor-pointer">
+                    <i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload File
+                  </label>
+                  <button type="button" id="itemRemovePhotoBtn" class="${it.imageUrl ? 'inline-flex' : 'hidden'} px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white hover:bg-rose-50 text-rose-600 font-medium items-center gap-1">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove
+                  </button>
+                </div>
+                <input name="imageUrl" id="itemImgUrlInp" value="${esc(it.imageUrl || '')}" placeholder="Or paste an image URL (https://…)" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs" />
+                <input type="file" id="itemImgFileInp" accept="image/*" class="hidden" />
+                <input type="file" id="itemImgCamInp" accept="image/*" capture="environment" class="hidden" />
+                <div class="text-[10px] text-slate-400">Photos are automatically resized &amp; compressed (JPEG, max 1024px) for fast upload.</div>
+              </div>
+            </div>
+            <div id="itemCamOverlay" class="hidden rounded-xl overflow-hidden border border-slate-300 bg-slate-900">
+              <div class="relative aspect-[4/3] max-h-64 w-full bg-slate-950 flex items-center justify-center">
+                <video id="itemCamVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+              </div>
+              <div class="px-3 py-2 bg-slate-900 flex items-center justify-between gap-2">
+                <button type="button" id="itemCamCancelBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium">Cancel</button>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="itemCamFlipBtn" class="hidden px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium items-center gap-1.5">
+                    <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Flip
+                  </button>
+                  <button type="button" id="itemCamCaptureBtn" class="px-3.5 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-600 text-white font-semibold inline-flex items-center gap-1.5">
+                    <i data-lucide="aperture" class="w-3.5 h-3.5"></i> Capture Photo
+                  </button>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -3564,30 +3660,151 @@ function bindViewEvents() {
       document.getElementById('imHistoryPane').classList.toggle('hidden', modalTab !== 'history');
     }));
 
-    document.getElementById('itemImgFileInp').onchange = e => {
-      const f = e.target.files?.[0];
-      if (!f) return;
-      const r = new FileReader();
-      r.onload = () => {
-        document.getElementById('itemImgUrlInp').value = r.result;
-        document.getElementById('itemPhotoPreviewWrap').innerHTML = `<img src="${r.result}" class="w-16 h-16 object-cover rounded-lg border border-slate-200" />`;
+    const autoSkuBtn = document.getElementById('autoSkuBtn');
+    if (autoSkuBtn) {
+      autoSkuBtn.onclick = () => {
+        const next = suggestNextSku();
+        document.getElementById('itemSkuInp').value = next;
+        showToast(`Suggested next SKU: ${next}`, 'teal');
       };
-      r.readAsDataURL(f);
+    }
+
+    const imgUrlInp = document.getElementById('itemImgUrlInp');
+    const photoWrap = document.getElementById('itemPhotoPreviewWrap');
+    const removePhotoBtn = document.getElementById('itemRemovePhotoBtn');
+    const fileInp = document.getElementById('itemImgFileInp');
+    const camInp = document.getElementById('itemImgCamInp');
+    const takePhotoBtn = document.getElementById('itemTakePhotoBtn');
+    const camOverlay = document.getElementById('itemCamOverlay');
+    const camVideo = document.getElementById('itemCamVideo');
+    const camFlipBtn = document.getElementById('itemCamFlipBtn');
+
+    function setItemPhotoPreview(val) {
+      const clean = (val || '').trim();
+      imgUrlInp.value = clean;
+      removePhotoBtn.classList.toggle('hidden', !clean);
+      removePhotoBtn.classList.toggle('inline-flex', !!clean);
+      if (clean && (/^data:image\/(png|jpeg|jpg|webp);base64,/i.test(clean) || /^https?:\/\//i.test(clean) || clean.startsWith('/uploads/'))) {
+        const img = document.createElement('img');
+        img.src = clean;
+        img.alt = 'Item photo preview';
+        img.className = 'w-16 h-16 object-cover rounded-lg border border-slate-200';
+        photoWrap.replaceChildren(img);
+      } else {
+        photoWrap.innerHTML = itemThumbHtml({ ...it, imageUrl: clean }, 'h-16');
+      }
+    }
+
+    async function handleSelectedImageFile(f) {
+      if (!f) return;
+      try {
+        const dataUrl = await compressImageFileToDataUrl(f, 1024, 0.82);
+        setItemPhotoPreview(dataUrl);
+        showToast('Photo ready (compressed for fast upload)', 'teal');
+      } catch {
+        const r = new FileReader();
+        r.onload = () => setItemPhotoPreview(String(r.result || ''));
+        r.readAsDataURL(f);
+      }
+    }
+
+    async function startItemCamera() {
+      stopCamera();
+      camOverlay.classList.remove('hidden');
+      try {
+        let stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacingMode }, audio: false });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        }
+        if (!camOverlay.isConnected || camOverlay.classList.contains('hidden')) {
+          stream.getTracks().forEach(t => t.stop());
+          return;
+        }
+        activeCameraStream = stream;
+        camVideo.srcObject = stream;
+        if (navigator.mediaDevices.enumerateDevices) {
+          const devices = await navigator.mediaDevices.enumerateDevices();
+          const videoCount = devices.filter(d => d.kind === 'videoinput').length;
+          camFlipBtn.classList.toggle('hidden', videoCount < 2);
+          camFlipBtn.classList.toggle('inline-flex', videoCount >= 2);
+        }
+        camOverlay.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      } catch (err) {
+        closeItemCameraOverlay();
+        const name = err?.name || '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          showToast('Camera permission denied — allow camera access or use Upload File.', 'rose');
+        } else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+          showToast('No camera detected — use Upload File or paste an image URL.', 'rose');
+        } else {
+          showToast('Could not open camera — use Upload File instead.', 'rose');
+        }
+      }
+    }
+
+    fileInp.onchange = async e => {
+      await handleSelectedImageFile(e.target.files?.[0]);
+      fileInp.value = '';
+    };
+    camInp.onchange = async e => {
+      await handleSelectedImageFile(e.target.files?.[0]);
+      camInp.value = '';
+    };
+    imgUrlInp.addEventListener('input', () => setItemPhotoPreview(imgUrlInp.value));
+    removePhotoBtn.onclick = () => {
+      setItemPhotoPreview('');
+      fileInp.value = '';
+      camInp.value = '';
+    };
+    takePhotoBtn.onclick = () => {
+      const isMobileOrNoStream = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || !navigator.mediaDevices?.getUserMedia;
+      if (isMobileOrNoStream) {
+        camInp.click();
+      } else {
+        startItemCamera();
+      }
+    };
+    document.getElementById('itemCamCancelBtn').onclick = closeItemCameraOverlay;
+    camFlipBtn.onclick = () => {
+      camFacingMode = camFacingMode === 'environment' ? 'user' : 'environment';
+      startItemCamera();
+    };
+    document.getElementById('itemCamCaptureBtn').onclick = () => {
+      if (!camVideo.videoWidth || !camVideo.videoHeight) {
+        showToast('Camera is still warming up — try again in a second.', 'rose');
+        return;
+      }
+      try {
+        const dataUrl = canvasExportJpeg(camVideo, camVideo.videoWidth, camVideo.videoHeight, 1024, 0.82);
+        setItemPhotoPreview(dataUrl);
+        closeItemCameraOverlay();
+        showToast('Photo captured and compressed', 'teal');
+      } catch {
+        showToast('Failed to capture photo from camera.', 'rose');
+      }
     };
 
     document.getElementById('itemForm').onsubmit = async e => {
       e.preventDefault();
       if (!requireAdminIfConnected()) return;
+      closeItemCameraOverlay();
       const submitBtn = document.getElementById('itemFormSubmitBtn');
       const fd = new FormData(e.target);
-      const sku = isEdit ? existingItem.sku : (fd.get('sku')?.toString().trim() || '');
-      if (!isEdit && (!sku || getItemBySku(sku))) {
-        showToast(!sku ? 'SKU is required' : `SKU ${sku} already exists`, 'rose');
-        return;
+      let sku = isEdit ? existingItem.sku : (fd.get('sku')?.toString().trim() || '');
+      if (!isEdit) {
+        if (sku && getItemBySku(sku)) {
+          showToast(`SKU ${sku} already exists — click Auto for the next SKU`, 'rose');
+          return;
+        }
+        if (!sku && !EL_API.connected) {
+          sku = suggestNextSku();
+        }
       }
       const patch = {
         name: fd.get('name').toString().trim(),
-        category: fd.get('category').toString().trim(),
+        category: fd.get('category').toString().trim() || 'General',
         unit: fd.get('unit') || 'pcs',
         description: fd.get('description').toString().trim(),
         location: fd.get('location').toString().trim() || 'Main Store',
@@ -3620,7 +3837,7 @@ function bindViewEvents() {
         let saved = isEdit ? { ...existingItem, ...patch } : { sku, ...patch, reserved: 0 };
         if (EL_API.connected) {
           if (saved.imageUrl && saved.imageUrl.startsWith('data:image/')) {
-            try { saved.imageUrl = await EL_API.uploadImageDataUrl(saved.imageUrl, saved.sku); } catch {}
+            saved.imageUrl = await EL_API.uploadImageDataUrl(saved.imageUrl, saved.sku || 'item-photo');
           }
           const persisted = await EL_API.syncItem(saved, isEdit);
           if (persisted) saved = { ...saved, ...persisted };
@@ -4494,6 +4711,11 @@ document.getElementById('globalSearchBtn').addEventListener('click', () => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    const itemCam = document.getElementById('itemCamOverlay');
+    if (itemCam && !itemCam.classList.contains('hidden')) {
+      closeItemCameraOverlay();
+      return;
+    }
     const cart = document.getElementById('cartDrawer');
     if (cart && !cart.classList.contains('hidden')) cart.classList.add('hidden');
     const modal = document.getElementById('modalRoot');
