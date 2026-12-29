@@ -118,9 +118,22 @@ app.post('/api/auth/logout', async (req, res) => {
 
 // ==================== BOOTSTRAP ====================
 const LIFECYCLE_STAGES = [
-  'Lead', 'Discovery', 'Site Survey', 'Planning', 'Quotation',
-  'Approved', 'Execution', 'Ready', 'Delivered', 'Setup', 'Completed'
+  'Planned', 'Sourcing', 'Building', 'Ready / Packed', 'Completed'
 ];
+
+function normalizeStageIndex(rawStage: unknown): number {
+  const s = String(rawStage || '').trim();
+  const direct = LIFECYCLE_STAGES.indexOf(s);
+  if (direct >= 0) return direct;
+  const legacyMap: Record<string, number> = {
+    Lead: 0, Discovery: 0, 'Site Survey': 0, Planning: 0, Quotation: 0,
+    Approved: 1, Procurement: 1,
+    Execution: 2, 'In Prep': 2,
+    Ready: 3, Packed: 3, Delivered: 3, Delivery: 3, Setup: 3,
+    Completed: 4, Closed: 4
+  };
+  return legacyMap[s] ?? 0;
+}
 
 function parseLocationParts(b: Record<string, unknown>) {
   const rawLoc = typeof b.location === 'string' ? b.location.trim() : '';
@@ -282,10 +295,13 @@ app.get('/api/bootstrap', authGuard, async (req, res) => {
       })),
       kits: kitsQ.rows.map(r => r.payload),
       projects: projQ.rows.map(r => {
-        const stageIdx = Math.max(0, LIFECYCLE_STAGES.indexOf(r.stage));
+        const stageIdx = normalizeStageIndex(r.stage);
         return {
           id: r.id, code: r.code, name: r.name, client: r.client, origin: r.origin,
-          stage: r.stage, stageIndex: stageIdx,
+          projectType: r.project_type || 'prastuti',
+          projectItems: Array.isArray(r.project_items) ? r.project_items : [],
+          stockDeducted: Boolean(r.stock_deducted),
+          stage: LIFECYCLE_STAGES[stageIdx], stageIndex: stageIdx,
           targetDate: r.target_date ? new Date(r.target_date).toISOString().slice(0, 10) : '',
           budgetINR: Number(r.budget_inr || 0), revenueINR: Number(r.revenue_inr || 0),
           budgetInr: Number(r.budget_inr || 0), revenueInr: Number(r.revenue_inr || 0),
@@ -791,13 +807,157 @@ app.get('/api/kits', authGuard, async (_req, res) => {
 
 app.put('/api/kits/:id', staffGuard, async (req, res) => {
   const payload = req.body || {};
+  const kitType = payload.kitType === 'prastuti' ? 'prastuti' : (payload.kitType === 'standard' ? 'standard' : (Array.isArray(payload.subjects) && payload.subjects.length ? 'prastuti' : 'standard'));
+  const category = payload.category || (kitType === 'prastuti' ? 'Prastuti Kit' : 'Standard Kit');
   const { rows } = await pool.query(
     `INSERT INTO kit_templates (id, name, category, payload) VALUES ($1,$2,$3,$4)
      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, category = EXCLUDED.category, payload = EXCLUDED.payload, updated_at = NOW()
      RETURNING payload`,
-    [req.params.id, payload.name || req.params.id, payload.category || 'STEM Kit', JSON.stringify(payload)]
+    [req.params.id, payload.name || req.params.id, category, JSON.stringify({ ...payload, kitType })]
   );
   res.json(rows[0].payload);
+});
+
+app.delete('/api/kits/:id', staffGuard, async (req, res) => {
+  const r = await pool.query('DELETE FROM kit_templates WHERE id = $1', [req.params.id]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Kit not found.' });
+  res.json({ ok: true });
+});
+
+// Atomic Kit Assembly: deducts all child BOM SKUs and credits +qty to finished kit SKU inside one locked transaction.
+app.post('/api/kits/:id/assemble', staffGuard, async (req, res) => {
+  const b = req.body || {};
+  const qty = Math.floor(Number(b.qty));
+  if (!Number.isFinite(qty) || qty < 1 || qty > 10000) {
+    return res.status(400).json({ error: 'Assembly quantity must be between 1 and 10,000.' });
+  }
+  const actor = (req as express.Request & { user?: { name: string } }).user?.name || 'Admin';
+  const note = String(b.note || '').trim();
+  const requestedOutSku = String(b.outputSku || '').trim();
+  const autoCreateOut = Boolean(b.autoCreateOutputSku);
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const kitQ = await client.query('SELECT id, name, payload FROM kit_templates WHERE id = $1 FOR UPDATE', [req.params.id]);
+    if (!kitQ.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Kit template not found.' }); }
+    const kit = kitQ.rows[0].payload || {};
+    const kitName = String(kit.name || kitQ.rows[0].name || req.params.id);
+
+    // Aggregate child BOM requirements
+    const reqMap = new Map<string, number>();
+    const rawItems = Array.isArray(b.lines) && b.lines.length
+      ? b.lines
+      : (Array.isArray(kit.items) ? kit.items : []);
+    for (const m of rawItems) {
+      const s = String(m?.sku || '').trim();
+      const q = Math.floor(Number(m?.qty ?? m?.qtyPerKit ?? 0));
+      if (!s || !Number.isFinite(q) || q <= 0) continue;
+      reqMap.set(s, (reqMap.get(s) || 0) + q * qty);
+    }
+    if (!reqMap.size) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This kit has no inventory items yet. Add components before assembling.' });
+    }
+
+    let outSku = requestedOutSku || String(kit.outputSku || '').trim();
+    if (!outSku && autoCreateOut) {
+      await client.query('SELECT pg_advisory_xact_lock(840323)');
+      const { rows: seqRows } = await client.query(
+        "SELECT COALESCE(MAX(SUBSTRING(sku FROM 4)::int), 0) + 1 AS next_num FROM inventory_items WHERE sku ~ '^EL-[0-9]+$'"
+      );
+      outSku = `EL-${seqRows[0]?.next_num || 1}`;
+      await client.query(
+        `INSERT INTO inventory_items (sku, name, category, unit, description, stock_verified, on_hand, reorder_point, is_kit, kit_template_id)
+         VALUES ($1,$2,$3,'kit',$4,TRUE,0,5,TRUE,$5)`,
+        [outSku, kitName, kit.kitType === 'prastuti' ? 'Prastuti Kits' : 'Finished Kits', `Assembled finished kit for ${kitName}`, req.params.id]
+      );
+    }
+    if (!outSku) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Link a Finished Kit SKU (or choose Auto-create) before assembling.' });
+    }
+    if (reqMap.has(outSku)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: `Output SKU (${outSku}) cannot also be a component inside itself.` });
+    }
+
+    const allSkus = Array.from(new Set([...reqMap.keys(), outSku])).sort();
+    const invQ = await client.query(
+      `SELECT sku, name, on_hand, stock_verified FROM inventory_items WHERE sku = ANY($1::text[]) ORDER BY sku ASC FOR UPDATE`,
+      [allSkus]
+    );
+    const invBySku = new Map(invQ.rows.map(r => [String(r.sku), r]));
+    if (!invBySku.has(outSku)) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: `Finished Kit SKU ${outSku} not found in Inventory.` });
+    }
+
+    const shortages: Array<{ sku: string; name: string; need: number; have: number | null; verified: boolean }> = [];
+    for (const [sku, need] of reqMap.entries()) {
+      const row = invBySku.get(sku);
+      if (!row) {
+        shortages.push({ sku, name: sku, need, have: null, verified: false });
+      } else if (!row.stock_verified || row.on_hand === null) {
+        shortages.push({ sku, name: String(row.name), need, have: null, verified: false });
+      } else if (Number(row.on_hand) < need) {
+        shortages.push({ sku, name: String(row.name), need, have: Number(row.on_hand), verified: true });
+      }
+    }
+    if (shortages.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        error: `Cannot assemble ${qty}× ${kitName} — insufficient or unverified stock for ${shortages.length} item(s).`,
+        shortages
+      });
+    }
+
+    const ref = `ASM-${String(Date.now()).slice(-6)}`;
+    const consumed: Array<{ sku: string; name: string; deducted: number; after: number }> = [];
+    for (const [sku, need] of reqMap.entries()) {
+      const row = invBySku.get(sku)!;
+      const before = Number(row.on_hand);
+      const after = before - need;
+      await client.query(
+        'UPDATE inventory_items SET on_hand = $1, stock_verified = TRUE, updated_at = NOW() WHERE sku = $2',
+        [after, sku]
+      );
+      await client.query(
+        'INSERT INTO stock_ledger (sku, movement_type, delta, balance_before, balance_after, reference_code, note, actor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [sku, 'KIT_ASSEMBLE_CONSUME', -need, before, after, ref, note || `Assembled ${qty}× ${kitName}`, actor]
+      );
+      consumed.push({ sku, name: String(row.name), deducted: need, after });
+    }
+
+    const outRow = invBySku.get(outSku)!;
+    const outBefore = outRow.on_hand === null ? 0 : Number(outRow.on_hand);
+    const outAfter = outBefore + qty;
+    await client.query(
+      'UPDATE inventory_items SET on_hand = $1, stock_verified = TRUE, is_kit = TRUE, kit_template_id = $2, updated_at = NOW() WHERE sku = $3',
+      [outAfter, req.params.id, outSku]
+    );
+    await client.query(
+      'INSERT INTO stock_ledger (sku, movement_type, delta, balance_before, balance_after, reference_code, note, actor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [outSku, 'KIT_ASSEMBLE_OUTPUT', qty, outBefore, outAfter, ref, note || `Assembled ${qty}× ${kitName}`, actor]
+    );
+
+    // Save linked outputSku back onto kit_templates payload for future assemblies
+    if (kit.outputSku !== outSku) {
+      const updatedPayload = { ...kit, outputSku: outSku };
+      await client.query(
+        'UPDATE kit_templates SET payload = $2, updated_at = NOW() WHERE id = $1',
+        [req.params.id, JSON.stringify(updatedPayload)]
+      );
+    }
+
+    await client.query('COMMIT');
+    res.json({ ok: true, ref, qty, kitName, outputSku: outSku, outputAfter: outAfter, consumed });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: String(err) });
+  } finally {
+    client.release();
+  }
 });
 
 app.get('/api/projects', authGuard, async (_req, res) => {
@@ -807,14 +967,22 @@ app.get('/api/projects', authGuard, async (_req, res) => {
 
 app.put('/api/projects/:id', staffGuard, async (req, res) => {
   const b = req.body || {};
-  const stageName = b.stage || LIFECYCLE_STAGES[Number(b.stageIndex ?? 0)] || 'Lead';
+  const stageIdx = b.stageIndex !== undefined
+    ? Math.max(0, Math.min(LIFECYCLE_STAGES.length - 1, Number(b.stageIndex)))
+    : normalizeStageIndex(b.stage);
+  const stageName = LIFECYCLE_STAGES[stageIdx] || 'Planned';
+  const projectType = ['prastuti', 'batch', 'client_order', 'internal'].includes(String(b.projectType))
+    ? String(b.projectType)
+    : 'prastuti';
   const budget = Number(b.budgetINR ?? b.budgetInr ?? 0);
   const revenue = Number(b.revenueINR ?? b.revenueInr ?? 0);
   const { rows } = await pool.query(
-    `INSERT INTO projects (id, code, name, client, origin, stage, target_date, budget_inr, revenue_inr, schools, surveys, tasks, loans, reservations, sourcing_overrides, expenses, printed_stickers)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+    `INSERT INTO projects (id, code, name, client, origin, project_type, project_items, stock_deducted, stage, target_date, budget_inr, revenue_inr, schools, surveys, tasks, loans, reservations, sourcing_overrides, expenses, printed_stickers)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
      ON CONFLICT (id) DO UPDATE SET
-       name = EXCLUDED.name, client = EXCLUDED.client, origin = EXCLUDED.origin, stage = EXCLUDED.stage,
+       name = EXCLUDED.name, client = EXCLUDED.client, origin = EXCLUDED.origin,
+       project_type = EXCLUDED.project_type, project_items = EXCLUDED.project_items,
+       stage = EXCLUDED.stage,
        target_date = EXCLUDED.target_date, budget_inr = EXCLUDED.budget_inr, revenue_inr = EXCLUDED.revenue_inr,
        schools = EXCLUDED.schools, surveys = EXCLUDED.surveys, tasks = EXCLUDED.tasks,
        loans = EXCLUDED.loans, reservations = EXCLUDED.reservations,
@@ -823,7 +991,8 @@ app.put('/api/projects/:id', staffGuard, async (req, res) => {
      RETURNING *`,
     [
       req.params.id, b.code || req.params.id, b.name || 'Untitled Project', b.client || 'Internal',
-      b.origin || 'Customer', stageName, b.targetDate || null,
+      b.origin || 'Customer', projectType, JSON.stringify(Array.isArray(b.projectItems) ? b.projectItems : []),
+      Boolean(b.stockDeducted), stageName, b.targetDate || null,
       budget, revenue,
       JSON.stringify(b.schools || []), JSON.stringify(b.surveys || []), JSON.stringify(b.tasks || []),
       JSON.stringify(b.loans || []), JSON.stringify(b.reservations || {}),
@@ -832,6 +1001,78 @@ app.put('/api/projects/:id', staffGuard, async (req, res) => {
     ]
   );
   res.json(rows[0]);
+});
+
+app.delete('/api/projects/:id', staffGuard, async (req, res) => {
+  const r = await pool.query('DELETE FROM projects WHERE id = $1', [req.params.id]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Project not found.' });
+  res.json({ ok: true });
+});
+
+// Atomic idempotent deduction of consolidated project demand lines (used for Batch / Client Order / Internal projects).
+app.post('/api/projects/:id/deduct', staffGuard, async (req, res) => {
+  const lines = Array.isArray(req.body?.lines) ? req.body.lines : [];
+  if (!lines.length) return res.status(400).json({ error: 'No items to deduct.' });
+  const actor = (req as express.Request & { user?: { name: string } }).user?.name || 'Admin';
+  const reqMap = new Map<string, number>();
+  for (const l of lines) {
+    const sku = String(l?.sku || '').trim();
+    const qty = Math.floor(Number(l?.qty || 0));
+    if (sku && Number.isFinite(qty) && qty > 0) reqMap.set(sku, (reqMap.get(sku) || 0) + qty);
+  }
+  if (!reqMap.size) return res.status(400).json({ error: 'No valid quantities to deduct.' });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const pQ = await client.query('SELECT id, code, name, stock_deducted FROM projects WHERE id = $1 FOR UPDATE', [req.params.id]);
+    if (!pQ.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Project not found.' }); }
+    const p = pQ.rows[0];
+    if (p.stock_deducted) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Stock has already been deducted for this project.' });
+    }
+    const skus = Array.from(reqMap.keys()).sort();
+    const invQ = await client.query(
+      'SELECT sku, name, on_hand, stock_verified FROM inventory_items WHERE sku = ANY($1::text[]) ORDER BY sku ASC FOR UPDATE',
+      [skus]
+    );
+    const invBySku = new Map(invQ.rows.map(r => [String(r.sku), r]));
+    const shortages: Array<{ sku: string; name: string; need: number; have: number | null; verified: boolean }> = [];
+    for (const [sku, need] of reqMap.entries()) {
+      const row = invBySku.get(sku);
+      if (!row || !row.stock_verified || row.on_hand === null) {
+        shortages.push({ sku, name: row ? String(row.name) : sku, need, have: null, verified: false });
+      } else if (Number(row.on_hand) < need) {
+        shortages.push({ sku, name: String(row.name), need, have: Number(row.on_hand), verified: true });
+      }
+    }
+    if (shortages.length) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: `Cannot deduct stock — ${shortages.length} item(s) short or unverified.`, shortages });
+    }
+    for (const [sku, need] of reqMap.entries()) {
+      const row = invBySku.get(sku)!;
+      const before = Number(row.on_hand);
+      const after = before - need;
+      await client.query('UPDATE inventory_items SET on_hand = $1, updated_at = NOW() WHERE sku = $2', [after, sku]);
+      await client.query(
+        'INSERT INTO stock_ledger (sku, movement_type, delta, balance_before, balance_after, reference_code, note, actor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [sku, 'PROJECT_DISPATCH', -need, before, after, String(p.code), `Project stock deduction: ${p.name}`, actor]
+      );
+    }
+    await client.query(
+      `UPDATE projects SET stock_deducted = TRUE, reservations = '{}'::jsonb, stage = 'Completed', updated_at = NOW() WHERE id = $1`,
+      [req.params.id]
+    );
+    await client.query('COMMIT');
+    res.json({ ok: true, deductedCount: reqMap.size });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: String(err) });
+  } finally {
+    client.release();
+  }
 });
 
 // ==================== PUBLIC STOREFRONT & ADMIN QUEUE ====================
