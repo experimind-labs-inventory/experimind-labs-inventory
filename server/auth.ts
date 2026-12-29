@@ -41,6 +41,8 @@ export async function createSession(pool: Pool, userId: number): Promise<{ token
   return { token, expiresAt };
 }
 
+export type UserRole = 'ADMIN' | 'STAFF' | 'VIEWER';
+
 export async function getSessionUser(pool: Pool, req: Request): Promise<{ id: number; email: string; name: string; role: string } | null> {
   const cookies = parseCookies(req.headers.cookie);
   const token = cookies[SESSION_COOKIE];
@@ -48,18 +50,26 @@ export async function getSessionUser(pool: Pool, req: Request): Promise<{ id: nu
   const { rows } = await pool.query(
     `SELECT u.id, u.email, u.name, u.role
      FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token = $1 AND s.expires_at > NOW()`,
+     WHERE s.token = $1 AND s.expires_at > NOW() AND u.active = TRUE`,
     [token]
   );
   return rows[0] || null;
 }
 
-export function requireAdmin(pool: Pool) {
+export function requireRole(pool: Pool, allowedRoles: UserRole[]) {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const user = await getSessionUser(pool, req);
-      if (!user || user.role !== 'ADMIN') {
-        return res.status(401).json({ error: 'Admin sign-in required for Operations changes.' });
+      if (!user) {
+        return res.status(401).json({ error: 'Sign-in required to access Experimind Labs ERP.' });
+      }
+      const role = String(user.role || '').toUpperCase() as UserRole;
+      if (!allowedRoles.includes(role)) {
+        return res.status(403).json({
+          error: role === 'VIEWER'
+            ? 'Read-only Viewer accounts cannot modify data.'
+            : 'Administrator privileges required for this action.'
+        });
       }
       (req as Request & { user?: typeof user }).user = user;
       next();
@@ -67,4 +77,16 @@ export function requireAdmin(pool: Pool) {
       res.status(500).json({ error: String(err) });
     }
   };
+}
+
+export function requireAdmin(pool: Pool) {
+  return requireRole(pool, ['ADMIN']);
+}
+
+export function requireStaffOrAdmin(pool: Pool) {
+  return requireRole(pool, ['ADMIN', 'STAFF']);
+}
+
+export function requireAuth(pool: Pool) {
+  return requireRole(pool, ['ADMIN', 'STAFF', 'VIEWER']);
 }

@@ -62,8 +62,8 @@ npm run dev
 ```
 
 Open **http://127.0.0.1:3100**:
-- Unauthenticated visitors land on **Customer Storefront** (`PostgreSQL Live` badge in header).
-- Click **Admin Sign In** (or any Operations write button) to unlock **Inventory** and **Projects** management.
+- Every visitor sees the **Sign-In page** (no guest mode in production).
+- Sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD` from `.env`, then add teammates under **Profile & Account → Team & Access Roles** (`ADMIN`, `STAFF`, or `VIEWER`) with auto-generated one-time temporary passwords.
 - For production-style execution after `npm run build`, run `npm run start:prod`.
 
 ## Key API Endpoints
@@ -71,7 +71,8 @@ Open **http://127.0.0.1:3100**:
 | Area | Endpoints |
 | --- | --- |
 | Health & Auth | `GET /api/health`, `GET /api/auth/me`, `POST /api/auth/login`, `POST /api/auth/logout`, `POST /api/auth/change-password` |
-| Bootstrap | `GET /api/bootstrap` (public storefront view for guests; full ops data for Admin) |
+| Team & Roles (`ADMIN` only) | `GET/POST /api/users`, `PATCH/DELETE /api/users/:id`, `POST /api/users/:id/reset-password` (`ADMIN`, `STAFF`, `VIEWER` roles) |
+| Bootstrap (Auth required) | `GET /api/bootstrap` (returns full ops data for `ADMIN`/`STAFF`/`VIEWER`; `teamMembers` included for `ADMIN`) |
 | Inventory & Ledger | `GET/POST /api/inventory`, `PUT/DELETE /api/inventory/:sku`, `POST /api/inventory/import`, `POST /api/inventory/movements` |
 | Procurement & Prep | `POST /api/purchase-requests`, `POST /api/purchase-requests/:id/approve`, `POST /api/purchase-requests/:id/receive`, `POST /api/prep-orders`, `POST /api/prep-orders/:id/complete` |
 | Serials, Kits & Projects | `GET/POST /api/serials`, `PATCH /api/serials/:id`, `GET /api/kits`, `PUT /api/kits/:id`, `GET /api/projects`, `PUT /api/projects/:id` |

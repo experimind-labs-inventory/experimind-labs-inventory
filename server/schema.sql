@@ -165,3 +165,7 @@ CREATE TABLE IF NOT EXISTS institutional_quotes (
   converted_project_id TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Multi-user account lifecycle columns (ADMIN, STAFF, VIEWER)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;

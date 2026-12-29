@@ -439,11 +439,23 @@ function getAvailable(item) {
   if (!item || !item.stockVerified || item.onHand == null) return null;
   return Math.max(0, item.onHand - (item.reserved || 0));
 }
+function isLiveHttp() {
+  return location.protocol === 'http:' || location.protocol === 'https:';
+}
+function isReadOnlyViewer() {
+  return EL_API.connected && EL_API.user && String(EL_API.user.role || '').toUpperCase() === 'VIEWER';
+}
+function isAdminUser() {
+  return !EL_API.connected || (EL_API.user && String(EL_API.user.role || '').toUpperCase() === 'ADMIN');
+}
 function requireAdminIfConnected(pendingAction = null) {
   if (EL_API.connected && !EL_API.user) {
     EL_API.pendingAction = pendingAction;
-    showToast('Please sign in as Operations Admin to save changes.', 'amber');
-    EL_API.openAuthModal();
+    render();
+    return false;
+  }
+  if (isReadOnlyViewer()) {
+    showToast('Read-only Viewer account — ask an Admin for Staff access to make changes.', 'amber');
     return false;
   }
   return true;
@@ -1275,8 +1287,138 @@ function openScannerModal(initialMode = 'inspect') {
   updateModeUI();
 }
 
+function renderLoginWall() {
+  if (!EL_API.connected) {
+    return `
+      <div class="min-h-screen w-full flex items-center justify-center p-4 bg-slate-50">
+        <div class="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-sm p-6 text-center space-y-4">
+          <div class="w-11 h-11 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto"><i data-lucide="wifi-off" class="w-5 h-5"></i></div>
+          <div>
+            <h1 class="text-base font-semibold text-slate-900">Unable to Connect to Server</h1>
+            <p class="text-xs text-slate-500 mt-1">Could not reach the Experimind Labs database service. Please check your connection and retry.</p>
+          </div>
+          <button id="retryConnectBtn" type="button" class="w-full py-2.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">Retry Connection</button>
+        </div>
+      </div>`;
+  }
+  return `
+    <div class="min-h-screen w-full flex items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-white to-indigo-50/50">
+      <div class="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-7 space-y-5">
+        <div class="text-center space-y-2">
+          <div class="w-12 h-12 rounded-xl bg-indigo-600 text-white font-bold text-lg flex items-center justify-center mx-auto shadow-sm">EL</div>
+          <div>
+            <h1 class="text-lg font-semibold text-slate-900">Experimind Labs</h1>
+            <p class="text-xs text-slate-500 mt-0.5">Internal Operations, Inventory &amp; Projects Portal</p>
+          </div>
+        </div>
+        <form id="loginWallForm" class="space-y-3.5 text-xs">
+          <div>
+            <label for="lwEmail" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Work Email</label>
+            <input id="lwEmail" name="email" type="email" autocomplete="username" required placeholder="you@experimindlabs.com" class="w-full px-3 py-2.5 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+          </div>
+          <div>
+            <label for="lwPassword" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Password</label>
+            <div class="relative">
+              <input id="lwPassword" name="password" type="password" autocomplete="current-password" required placeholder="Enter your password" class="w-full px-3 py-2.5 pr-14 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500" />
+              <button id="lwTogglePwd" type="button" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-slate-500 hover:text-slate-800">Show</button>
+            </div>
+          </div>
+          <div id="lwError" class="hidden p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium"></div>
+          <button id="lwSubmitBtn" type="submit" class="w-full py-2.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg transition">Sign In</button>
+        </form>
+        <div class="pt-3 border-t border-slate-100 text-center text-[11px] text-slate-400">
+          Authorized Experimind Labs team members only.<br/>Need access or a password reset? Contact your Administrator.
+        </div>
+      </div>
+    </div>`;
+}
+
+function bindLoginWall() {
+  document.getElementById('retryConnectBtn')?.addEventListener('click', () => {
+    document.getElementById('mainContent').innerHTML = '<div class="py-24 flex flex-col items-center justify-center gap-3 text-slate-500 text-xs"><div class="w-6 h-6 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div><span>Connecting to Experimind Labs…</span></div>';
+    EL_API.init();
+  });
+  document.getElementById('lwTogglePwd')?.addEventListener('click', (e) => {
+    const inp = document.getElementById('lwPassword');
+    if (!inp) return;
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    e.currentTarget.textContent = show ? 'Hide' : 'Show';
+  });
+  document.getElementById('loginWallForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('lwSubmitBtn');
+    const errEl = document.getElementById('lwError');
+    if (errEl) { errEl.classList.add('hidden'); errEl.textContent = ''; }
+    if (btn) { btn.disabled = true; btn.textContent = 'Signing In…'; }
+    const fd = new FormData(e.target);
+    try {
+      const res = await EL_API.req('/api/auth/login', {
+        method: 'POST',
+        body: { email: fd.get('email').toString().trim(), password: fd.get('password').toString() }
+      });
+      EL_API.user = res.user;
+      state.mode = 'ops';
+      state.tab = 'overview';
+      await EL_API.init();
+      showToast('Signed in as ' + res.user.name, 'emerald');
+    } catch (err) {
+      if (errEl) { errEl.textContent = err.message || 'Invalid email or password.'; errEl.classList.remove('hidden'); }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Sign In'; }
+    }
+  });
+}
+
+function showOneTimePasswordModal(title, email, tempPassword, note) {
+  openModal(`
+    <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
+      <h3 class="font-semibold text-sm text-slate-900">${esc(title)}</h3>
+      <button id="mClose" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div class="p-5 space-y-3.5 text-xs">
+      <div class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900">${esc(note)}</div>
+      <div class="space-y-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+        <div><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Email</div><div class="font-mono font-medium text-slate-900 mt-0.5">${esc(email)}</div></div>
+        <div class="pt-1 border-t border-slate-200 flex items-center justify-between gap-2">
+          <div class="min-w-0"><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Temporary Password</div><div id="otpVal" class="font-mono font-semibold text-indigo-700 mt-0.5 select-all break-all">${esc(tempPassword)}</div></div>
+          <button id="copyOtpBtn" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium shrink-0">Copy</button>
+        </div>
+      </div>
+      <div class="flex justify-end"><button id="mDone" type="button" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white font-medium">Done</button></div>
+    </div>
+  `, 'max-w-sm');
+  document.getElementById('mClose').onclick = closeModal;
+  document.getElementById('mDone').onclick = closeModal;
+  document.getElementById('copyOtpBtn').onclick = () => {
+    try { navigator.clipboard.writeText(tempPassword); showToast('Temporary password copied', 'teal'); }
+    catch { showToast('Select and copy the password manually', 'amber'); }
+  };
+}
+
 // ==================== RENDERERS ====================
 function render() {
+  const hdr = document.querySelector('header');
+  const sidebar = document.getElementById('opsSidebar');
+  const mbNav = document.getElementById('mobileBottomNav');
+  const main = document.getElementById('mainContent');
+
+  // Strict production login wall — NO guest mode on live HTTP/HTTPS deployments
+  if (isLiveHttp() && !EL_API.user) {
+    hdr?.classList.add('hidden');
+    sidebar?.classList.add('hidden');
+    mbNav?.classList.add('hidden');
+    document.getElementById('cartDrawer')?.classList.add('hidden');
+    main.className = 'flex-1 w-full p-0';
+    main.innerHTML = renderLoginWall();
+    bindLoginWall();
+    lucide.createIcons();
+    return;
+  }
+
+  hdr?.classList.remove('hidden');
+  main.className = 'flex-1 min-w-0 p-3.5 sm:p-6 pb-24 lg:pb-6 max-w-7xl mx-auto w-full overflow-x-hidden';
+
   document.getElementById('navInvCount').textContent = state.inventory.length;
   document.getElementById('navKitCount').textContent = state.kits.length;
   document.getElementById('navProjCount').textContent = state.projects.length;
@@ -1289,17 +1431,17 @@ function render() {
   }
   const catalogSum = document.getElementById('sidebarCatalogSummary');
   if (catalogSum) catalogSum.textContent = `${state.inventory.length} catalog items · ${EL_API.connected ? 'PostgreSQL' : 'Local'}`;
-  const isGuestLive = EL_API.connected && !EL_API.user;
-  document.getElementById('mobileMenuBtn')?.classList.toggle('hidden', isGuestLive);
-  document.getElementById('modeSwitcher')?.classList.toggle('hidden', isGuestLive);
-  document.getElementById('openScannerTopBtn')?.classList.toggle('hidden', isGuestLive);
-  document.getElementById('globalSearchBtn')?.classList.toggle('xl:flex', !isGuestLive);
-  document.getElementById('hdrProfileBtn')?.classList.toggle('hidden', isGuestLive);
+
+  document.getElementById('mobileMenuBtn')?.classList.remove('hidden');
+  document.getElementById('modeSwitcher')?.classList.remove('hidden');
+  document.getElementById('openScannerTopBtn')?.classList.remove('hidden');
+  document.getElementById('globalSearchBtn')?.classList.toggle('xl:flex', true);
+  document.getElementById('hdrProfileBtn')?.classList.remove('hidden');
   const brandSub = document.getElementById('hdrBrandSub');
-  if (brandSub) brandSub.textContent = isGuestLive ? 'STEM Kits · Electronics · Lab Gear' : 'Inventory · Projects · Storefront';
-  const mbNav = document.getElementById('mobileBottomNav');
+  if (brandSub) brandSub.textContent = 'Inventory · Projects · Storefront';
+
   if (mbNav) {
-    mbNav.classList.toggle('hidden', isGuestLive || state.mode !== 'ops');
+    mbNav.classList.toggle('hidden', state.mode !== 'ops');
     mbNav.querySelectorAll('[data-mb-tab]').forEach(b => {
       const on = b.dataset.mbTab === state.tab;
       b.className = `flex flex-col items-center justify-center gap-1 py-1.5 leading-none ${on ? 'text-indigo-600 font-semibold' : 'text-slate-600 hover:text-indigo-600'}`;
@@ -1308,22 +1450,20 @@ function render() {
   const av = document.getElementById('hdrAvatar');
   const un = document.getElementById('hdrUserName');
   if (av) {
-    if (isGuestLive) av.textContent = 'EL';
-    else if (EL_API.user) av.textContent = (EL_API.user.name || 'AD').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
+    if (EL_API.user) av.textContent = (EL_API.user.name || 'EL').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
     else av.textContent = state.account.initials || 'SH';
   }
   if (un && !EL_API.connected) un.textContent = state.account.name;
 
   const opsBtn = document.getElementById('modeOpsBtn');
   const storeBtn = document.getElementById('modeStoreBtn');
-  const sidebar = document.getElementById('opsSidebar');
   const cartTop = document.getElementById('storeCartTopBtn');
   const cartBadge = document.getElementById('cartCountBadge');
   const totalCartQty = state.cart.reduce((s, c) => s + c.qty, 0);
   cartBadge.textContent = totalCartQty;
   cartBadge.classList.toggle('hidden', totalCartQty === 0);
 
-  if (isGuestLive || state.mode === 'store') {
+  if (state.mode === 'store') {
     storeBtn.className = 'px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-medium rounded-md transition bg-white text-indigo-700 shadow-sm flex items-center gap-1 whitespace-nowrap';
     opsBtn.className = 'px-2 sm:px-3 py-1 text-[11px] sm:text-xs font-medium rounded-md transition text-slate-600 hover:text-slate-900 flex items-center gap-1 whitespace-nowrap';
     sidebar.classList.add('hidden');
@@ -1336,15 +1476,18 @@ function render() {
     document.querySelectorAll('.nav-item').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
   }
 
-  const main = document.getElementById('mainContent');
-  if (isGuestLive && state.mode === 'ops') main.innerHTML = renderAccountWorkspace();
-  else if (isGuestLive || state.mode === 'store') main.innerHTML = renderCustomerStorefront();
-  else if (state.tab === 'overview') main.innerHTML = renderOverview();
-  else if (state.tab === 'inventory') main.innerHTML = renderInventory();
-  else if (state.tab === 'kits') main.innerHTML = renderKitBuilder();
-  else if (state.tab === 'projects') main.innerHTML = renderProjects();
-  else if (state.tab === 'store_admin') main.innerHTML = renderStoreAdmin();
-  else if (state.tab === 'account') main.innerHTML = renderAccountWorkspace();
+  const viewerBanner = isReadOnlyViewer()
+    ? `<div class="mb-4 px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2"><i data-lucide="eye" class="w-3.5 h-3.5 shrink-0"></i><span><b>Read-Only Viewer Mode:</b> You can inspect Inventory, Projects, Kits, and Orders. Ask an Admin for Staff access to make edits.</span></div>`
+    : '';
+  let content = '';
+  if (state.mode === 'store') content = renderCustomerStorefront();
+  else if (state.tab === 'overview') content = renderOverview();
+  else if (state.tab === 'inventory') content = renderInventory();
+  else if (state.tab === 'kits') content = renderKitBuilder();
+  else if (state.tab === 'projects') content = renderProjects();
+  else if (state.tab === 'store_admin') content = renderStoreAdmin();
+  else if (state.tab === 'account') content = renderAccountWorkspace();
+  main.innerHTML = viewerBanner + content;
 
   bindViewEvents();
   lucide.createIcons();
@@ -1353,19 +1496,18 @@ function render() {
 // ==================== 1. OVERVIEW ====================
 
 function renderAccountWorkspace() {
-  if (EL_API.connected && !EL_API.user) {
-    return `
-      <div class="max-w-lg mx-auto mt-8 bg-white rounded-xl border border-slate-200 p-6 text-center space-y-3">
-        <div class="w-11 h-11 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto"><i data-lucide="shield-check" class="w-5 h-5"></i></div>
-        <h2 class="text-base font-semibold text-slate-900">Operations Admin Sign In Required</h2>
-        <p class="text-xs text-slate-500">Sign in with your administrator credentials to view and manage account profile, warehouse settings, security, and team access.</p>
-        <div class="pt-1 flex justify-center gap-2">
-          <button id="accAuthActionBtn" class="px-4 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg">Admin Sign In</button>
-        </div>
-      </div>
-    `;
-  }
-  const ac = state.account;
+  const u = EL_API.user;
+  const ac = {
+    ...state.account,
+    ...(u ? {
+      name: u.name,
+      email: u.email,
+      role: String(u.role || 'STAFF').toUpperCase(),
+      initials: (u.name || 'EL').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase()
+    } : {})
+  };
+  const canManageTeam = isAdminUser();
+  if (!canManageTeam && state.accountSubTab === 'team') state.accountSubTab = 'profile';
   const LBL = 'block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1';
   return `
     <div class="space-y-5">
@@ -1376,7 +1518,7 @@ function renderAccountWorkspace() {
           <div>
             <div class="flex flex-wrap items-center gap-2">
               <h1 class="text-lg font-semibold text-slate-900">${esc(ac.name)}</h1>
-              <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-indigo-50 text-indigo-700">${esc(ac.role)}</span>
+              <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full ${ac.role==='ADMIN'?'bg-indigo-50 text-indigo-700':ac.role==='VIEWER'?'bg-amber-50 text-amber-700':'bg-teal-50 text-teal-700'}">${esc(ac.role)}</span>
               <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full ${EL_API.connected ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}">${EL_API.connected ? 'PostgreSQL Live' : 'Local Preview'}</span>
             </div>
             <div class="text-xs text-slate-500 mt-0.5">${esc(ac.email)} · ${esc(ac.orgName)} (${esc(ac.warehouseName)})</div>
@@ -1386,7 +1528,7 @@ function renderAccountWorkspace() {
           <button id="exportBackupBtn" class="px-3 py-2 text-xs font-medium bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-lg flex items-center gap-1.5">
             <i data-lucide="download" class="w-3.5 h-3.5"></i> Export JSON Backup
           </button>
-          ${EL_API.connected ? `<button id="accAuthActionBtn" class="px-3 py-2 text-xs font-medium bg-slate-900 text-white rounded-lg">${EL_API.user ? 'Sign Out' : 'Admin Sign In'}</button>` : ''}
+          ${EL_API.connected ? `<button id="accAuthActionBtn" class="px-3 py-2 text-xs font-medium bg-slate-900 hover:bg-slate-800 text-white rounded-lg">Sign Out</button>` : ''}
         </div>
       </div>
 
@@ -1396,7 +1538,7 @@ function renderAccountWorkspace() {
           ['profile', 'My Profile & Preferences'],
           ['warehouse', 'Warehouse & Company'],
           ['security', 'Security & Sessions'],
-          ['team', 'Team & Access Roles']
+          ...(canManageTeam ? [['team', `Team & Access Roles (${state.teamMembers.length})`]] : [])
         ].map(([id, lbl]) => `<button data-acc-sub="${id}" class="subtab pb-2.5 border-b-2 border-transparent text-slate-500 ${state.accountSubTab===id?'active':''}">${lbl}</button>`).join('')}
       </div>
 
@@ -1433,7 +1575,7 @@ function renderAccountWorkspace() {
         <div class="grid md:grid-cols-2 gap-5 max-w-4xl">
           <form id="accPasswordForm" class="bg-white rounded-xl border border-slate-200 p-5 space-y-3.5 text-xs">
             <h2 class="text-sm font-semibold text-slate-900">Change Admin Password</h2>
-            <p class="text-slate-500">Updates your scrypt password hash in PostgreSQL when connected to the local server.</p>
+            <p class="text-slate-500">Updates your scrypt password hash in PostgreSQL for <b>${esc(ac.email)}</b>.</p>
             <div><label class="${LBL}">Current Password *</label><input name="currentPassword" type="password" required class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
             <div><label class="${LBL}">New Password (min 8 chars) *</label><input name="newPassword" type="password" minlength="8" required class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
             <div class="flex justify-end"><button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-medium">Update Password</button></div>
@@ -1449,24 +1591,43 @@ function renderAccountWorkspace() {
           </div>
         </div>
       ` : `
-        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden max-w-4xl">
-          <div class="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-            <div><h2 class="text-sm font-semibold text-slate-900">Team &amp; Role Access Control</h2><p class="text-[11px] text-slate-500">Operational roles across Inventory, Projects, and Storefront Queue.</p></div>
-            <button id="addTeamBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg">+ Add Operator</button>
+        <div class="bg-white rounded-xl border border-slate-200 overflow-hidden max-w-5xl">
+          <div class="px-4 py-3 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold text-slate-900">Team &amp; Role Access Control</h2>
+              <p class="text-[11px] text-slate-500"><b>ADMIN</b>: full access + manage team · <b>STAFF</b>: edit Inventory, Projects, Kits &amp; Orders · <b>VIEWER</b>: read-only.</p>
+            </div>
+            <button id="addTeamBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg whitespace-nowrap shrink-0 self-start sm:self-auto">+ Add Team Member</button>
           </div>
           <div class="divide-y divide-slate-100 text-xs">
-            ${state.teamMembers.map(m => `
-              <div class="px-4 py-3 flex items-center justify-between gap-3">
-                <div>
-                  <div class="font-semibold text-slate-900">${esc(m.name)}</div>
-                  <div class="text-[11px] text-slate-500 font-mono">${esc(m.email)}</div>
+            ${state.teamMembers.length === 0 ? `<div class="p-6 text-center text-slate-400">No team accounts found.</div>` : state.teamMembers.map(m => {
+              const isSelf = EL_API.user && Number(m.id) === Number(EL_API.user.id);
+              const roleVal = String(m.role || 'STAFF').toUpperCase();
+              const isActive = m.active !== false && m.status !== 'Inactive';
+              return `
+              <div class="px-4 py-3 flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="font-semibold text-slate-900">${esc(m.name)}</span>
+                    ${isSelf ? `<span class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px] font-semibold">You</span>` : ''}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${isActive ? 'bg-teal-50 text-teal-700' : 'bg-slate-100 text-slate-500'}">${isActive ? 'Active' : 'Inactive'}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 font-mono mt-0.5">${esc(m.email)}${m.lastLoginAt ? ` · Last login: ${esc(m.lastLoginAt)}` : ' · Never signed in'}</div>
                 </div>
-                <div class="flex items-center gap-2">
-                  <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[11px] font-medium">${esc(m.role)}</span>
-                  <span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 text-[11px] font-medium">${esc(m.status)}</span>
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <select data-user-role="${esc(String(m.id))}" ${isSelf || !EL_API.connected ? 'disabled' : ''} class="px-2 py-1 text-[11px] border border-slate-200 rounded-md bg-white disabled:opacity-60">
+                    ${['ADMIN','STAFF','VIEWER'].map(r => `<option value="${r}" ${roleVal===r?'selected':''}>${r}</option>`).join('')}
+                  </select>
+                  ${EL_API.connected ? `
+                    <button data-user-reset="${esc(String(m.id))}" data-user-email="${esc(m.email)}" class="px-2.5 py-1 text-[11px] font-medium border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-md">Reset Password</button>
+                    ${!isSelf ? `
+                      <button data-user-toggle="${esc(String(m.id))}" data-user-active="${isActive ? '1' : '0'}" class="px-2.5 py-1 text-[11px] font-medium border ${isActive ? 'border-amber-200 text-amber-700 hover:bg-amber-50' : 'border-teal-200 text-teal-700 hover:bg-teal-50'} rounded-md">${isActive ? 'Deactivate' : 'Activate'}</button>
+                      <button data-user-delete="${esc(String(m.id))}" data-user-email="${esc(m.email)}" class="px-2.5 py-1 text-[11px] font-medium border border-rose-200 text-rose-600 hover:bg-rose-50 rounded-md">Delete</button>
+                    ` : ''}
+                  ` : ''}
                 </div>
-              </div>
-            `).join('')}
+              </div>`;
+            }).join('')}
           </div>
         </div>
       `}
@@ -2820,23 +2981,114 @@ function bindViewEvents() {
     }
   });
   document.getElementById('addTeamBtn')?.addEventListener('click', () => {
+    if (!isAdminUser()) { showToast('Only Administrators can add team members.', 'amber'); return; }
     openModal(`
-      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add Team Operator</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Add Team Member</h3><button id="mClose" type="button" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button></div>
       <form id="tmForm" class="p-5 space-y-3 text-xs">
-        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Full Name *</label><input name="name" required class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
-        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Email *</label><input name="email" type="email" required class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
-        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Role</label><select name="role" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"><option>Operations Admin</option><option>Warehouse Operator</option><option>Procurement &amp; QC</option><option>Field Installer</option></select></div>
-        <div class="flex justify-end gap-2 pt-2"><button type="button" id="mCancel" class="px-3 py-1.5 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-medium">Add Operator</button></div>
+        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Full Name *</label><input name="name" required placeholder="e.g. Kiran Shetty" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
+        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Work Email *</label><input name="email" type="email" required placeholder="kiran@experimindlabs.com" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
+        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Access Role *</label><select name="role" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white"><option value="STAFF">STAFF — Edit Inventory, Projects, Kits &amp; Orders</option><option value="VIEWER">VIEWER — Read-Only Access</option><option value="ADMIN">ADMIN — Full Access + Manage Team</option></select></div>
+        <div><label class="block text-[10px] font-semibold uppercase text-slate-500 mb-1">Initial Password (Optional — auto-generated if blank)</label><input name="password" type="password" minlength="8" placeholder="Min 8 chars, or leave blank to auto-generate" class="w-full px-3 py-2 border border-slate-200 rounded-lg"/></div>
+        <div class="flex justify-end gap-2 pt-2"><button type="button" id="mCancel" class="px-3 py-1.5 border border-slate-200 rounded-lg">Cancel</button><button id="tmSubmitBtn" type="submit" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">Create Account</button></div>
       </form>`, 'max-w-sm');
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
-    document.getElementById('tmForm').onsubmit = ev => {
+    document.getElementById('tmForm').onsubmit = async ev => {
       ev.preventDefault();
+      const btn = document.getElementById('tmSubmitBtn');
+      if (btn) btn.disabled = true;
       const fd = new FormData(ev.target);
-      state.teamMembers.push({ id: 'u' + Date.now(), name: fd.get('name').trim(), email: fd.get('email').trim(), role: fd.get('role'), status: 'Active' });
-      closeModal(); showToast('Operator added to team', 'teal'); render();
+      const payload = {
+        name: fd.get('name').toString().trim(),
+        email: fd.get('email').toString().trim(),
+        role: fd.get('role').toString().toUpperCase(),
+        password: fd.get('password').toString().trim() || undefined
+      };
+      try {
+        if (EL_API.connected) {
+          const res = await EL_API.req('/api/users', { method: 'POST', body: payload });
+          state.teamMembers.push(res.user);
+          closeModal();
+          render();
+          if (res.temporaryPassword) {
+            showOneTimePasswordModal('Account Created', res.user.email, res.temporaryPassword, 'Share this temporary password securely with your teammate. It is shown only once — ask them to change it under Profile → Security after signing in.');
+          } else {
+            showToast(`Created ${res.user.role} account for ${res.user.email}`, 'teal');
+          }
+        } else {
+          state.teamMembers.push({ id: 'u' + Date.now(), name: payload.name, email: payload.email, role: payload.role, active: true, status: 'Active' });
+          closeModal(); showToast('Operator added (Local Preview)', 'teal'); render();
+        }
+      } catch (err) {
+        showToast(err.message || 'Failed to create account', 'rose');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     };
   });
+  document.querySelectorAll('[data-user-role]').forEach(sel => sel.addEventListener('change', async () => {
+    const id = sel.dataset.userRole;
+    const m = state.teamMembers.find(x => String(x.id) === String(id));
+    if (!m || !EL_API.connected) return;
+    const prev = m.role;
+    try {
+      const res = await EL_API.req(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: { role: sel.value } });
+      Object.assign(m, res.user);
+      showToast(`Updated ${m.email} → ${m.role}`, 'teal');
+      render();
+    } catch (err) {
+      sel.value = prev;
+      showToast(err.message || 'Role update failed', 'rose');
+    }
+  }));
+  document.querySelectorAll('[data-user-reset]').forEach(btn => btn.addEventListener('click', async () => {
+    const id = btn.dataset.userReset;
+    const email = btn.dataset.userEmail;
+    try {
+      const res = await EL_API.req(`/api/users/${encodeURIComponent(id)}/reset-password`, { method: 'POST', body: {} });
+      if (res.temporaryPassword) {
+        showOneTimePasswordModal('Password Reset', email, res.temporaryPassword, 'All active sessions for this user have been signed out. Share this new temporary password securely — it is shown only once.');
+      } else {
+        showToast(`Password reset for ${email}`, 'teal');
+      }
+    } catch (err) {
+      showToast(err.message || 'Password reset failed', 'rose');
+    }
+  }));
+  document.querySelectorAll('[data-user-toggle]').forEach(btn => btn.addEventListener('click', async () => {
+    const id = btn.dataset.userToggle;
+    const nextActive = btn.dataset.userActive !== '1';
+    try {
+      const res = await EL_API.req(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', body: { active: nextActive } });
+      const m = state.teamMembers.find(x => String(x.id) === String(id));
+      if (m) Object.assign(m, res.user);
+      showToast(`${res.user.email} ${nextActive ? 'reactivated' : 'deactivated & signed out'}`, nextActive ? 'teal' : 'amber');
+      render();
+    } catch (err) {
+      showToast(err.message || 'Account update failed', 'rose');
+    }
+  }));
+  document.querySelectorAll('[data-user-delete]').forEach(btn => btn.addEventListener('click', () => {
+    const id = btn.dataset.userDelete;
+    const email = btn.dataset.userEmail;
+    openModal(`
+      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm text-rose-700">Delete Team Account?</h3><button id="mClose" type="button" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+      <div class="p-5 space-y-4 text-xs">
+        <p class="text-slate-600">Permanently delete <b>${esc(email)}</b>? Their active sessions will be revoked immediately. Historical Stock Ledger entries remain intact.</p>
+        <div class="flex justify-end gap-2"><button id="mCancel" type="button" class="px-3 py-1.5 border border-slate-200 rounded-lg">Cancel</button><button id="confirmDelUser" type="button" class="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg font-medium">Delete Account</button></div>
+      </div>`, 'max-w-sm');
+    document.getElementById('mClose').onclick = closeModal;
+    document.getElementById('mCancel').onclick = closeModal;
+    document.getElementById('confirmDelUser').onclick = async () => {
+      try {
+        await EL_API.req(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        state.teamMembers = state.teamMembers.filter(x => String(x.id) !== String(id));
+        closeModal(); showToast(`Deleted ${email}`, 'amber'); render();
+      } catch (err) {
+        showToast(err.message || 'Delete failed', 'rose');
+      }
+    };
+  }));
 
   // V4.2 Card Bindings: Inline Quick Stock Stepper, Quick Relocate Modal, Item Detail Drawer
   document.querySelectorAll('[data-qstep-inc]').forEach(btn => btn.addEventListener('click', async () => {
@@ -4281,35 +4533,58 @@ const EL_API = {
     if (this.connected) {
       badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>PostgreSQL Live';
       if (authBtn) {
-        authBtn.classList.remove('hidden');
-        authBtn.textContent = this.user ? 'Sign Out' : 'Staff Sign In';
-        authBtn.title = this.user ? 'Sign Out' : 'Staff / Operations Admin Sign In';
+        authBtn.classList.toggle('hidden', !this.user);
+        authBtn.textContent = 'Sign Out';
+        authBtn.title = 'Sign Out';
       }
-      if (userName) userName.textContent = this.user ? this.user.name : 'Storefront Guest';
-      if (avatar) avatar.textContent = this.user ? (this.user.name || 'AD').split(/\s+/).slice(0,2).map(w => w[0] || '').join('').toUpperCase() : 'EL';
+      if (userName) userName.textContent = this.user ? this.user.name : '';
+      if (avatar) avatar.textContent = this.user ? (this.user.name || 'EL').split(/\s+/).slice(0,2).map(w => w[0] || '').join('').toUpperCase() : 'EL';
     } else {
       badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>Local Preview';
       if (avatar) avatar.textContent = 'SH';
     }
   },
+  clearPrivateState() {
+    state.inventory = [];
+    state.stockLedger = [];
+    state.serialNumbers = [];
+    state.purchaseRequests = [];
+    state.prepOrders = [];
+    state.institutionalQuotes = [];
+    state.kits = [];
+    state.projects = [];
+    state.storeOrders = [];
+    state.teamMembers = [];
+    state.cart = [];
+    state.projSelectedId = '';
+    state.kitSelectedId = '';
+  },
   async init() {
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') { this.updateBadge(); render(); return; }
+    if (!isLiveHttp()) { this.updateBadge(); render(); return; }
     try {
       const health = await this.req('/api/health');
-      if (!health || !health.ok) { this.connected = false; this.updateBadge(); render(); return; }
+      if (!health || !health.ok) { this.connected = false; this.user = null; this.clearPrivateState(); this.updateBadge(); render(); return; }
       this.connected = true;
       const me = await this.req('/api/auth/me').catch(() => ({ user: null }));
       this.user = me.user || null;
+      if (!this.user) {
+        // Strict production login wall: never load bootstrap data or demo state before login
+        this.clearPrivateState();
+        this.updateBadge();
+        render();
+        return;
+      }
       const boot = await this.req('/api/bootstrap');
-      if (Array.isArray(boot.inventory)) state.inventory = boot.inventory;
-      if (Array.isArray(boot.stockLedger)) state.stockLedger = boot.stockLedger;
-      if (Array.isArray(boot.serials)) state.serialNumbers = boot.serials;
-      if (Array.isArray(boot.purchaseRequests)) state.purchaseRequests = boot.purchaseRequests;
-      if (Array.isArray(boot.prepOrders)) state.prepOrders = boot.prepOrders;
-      if (Array.isArray(boot.institutionalQuotes)) state.institutionalQuotes = boot.institutionalQuotes;
-      if (Array.isArray(boot.kits) && boot.kits.length) state.kits = boot.kits;
-      if (Array.isArray(boot.projects)) state.projects = boot.projects;
-      if (Array.isArray(boot.storeOrders)) state.storeOrders = boot.storeOrders;
+      state.inventory = Array.isArray(boot.inventory) ? boot.inventory : [];
+      state.stockLedger = Array.isArray(boot.stockLedger) ? boot.stockLedger : [];
+      state.serialNumbers = Array.isArray(boot.serials) ? boot.serials : [];
+      state.purchaseRequests = Array.isArray(boot.purchaseRequests) ? boot.purchaseRequests : [];
+      state.prepOrders = Array.isArray(boot.prepOrders) ? boot.prepOrders : [];
+      state.institutionalQuotes = Array.isArray(boot.institutionalQuotes) ? boot.institutionalQuotes : [];
+      state.kits = Array.isArray(boot.kits) ? boot.kits : [];
+      state.projects = Array.isArray(boot.projects) ? boot.projects : [];
+      state.storeOrders = Array.isArray(boot.storeOrders) ? boot.storeOrders : [];
+      state.teamMembers = Array.isArray(boot.teamMembers) ? boot.teamMembers : [];
       if (state.kits.length && !state.kits.some(k => k.id === state.kitSelectedId)) state.kitSelectedId = state.kits[0].id;
       if (state.projects.length && !state.projects.some(p => p.id === state.projSelectedId)) state.projSelectedId = state.projects[0].id;
       else if (!state.projects.length) state.projSelectedId = '';
@@ -4324,7 +4599,7 @@ const EL_API = {
       for (const it of state.inventory) it.reserved = resMap[it.sku] || 0;
       if (!this._initialBootDone) {
         this._initialBootDone = true;
-        if (!this.user) state.mode = 'store';
+        state.mode = 'ops';
       }
       this.updateBadge();
       render();
@@ -4334,6 +4609,8 @@ const EL_API = {
       }
     } catch (_err) {
       this.connected = false;
+      this.user = null;
+      this.clearPrivateState();
       this.updateBadge();
       render();
     }
@@ -4365,45 +4642,7 @@ const EL_API = {
     return res.url || dataUrl;
   },
   openAuthModal() {
-    openModal(`
-      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
-        <h3 class="font-semibold text-sm text-slate-900">Operations Admin Sign In</h3>
-        <button data-close-modal class="p-1 text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
-      </div>
-      <form id="adminLoginForm" class="p-5 space-y-3 text-xs">
-        <p class="text-slate-500">Sign in to modify Inventory, Projects, and Orders. Customer Storefront remains public.</p>
-        <div><label class="block text-slate-600 font-medium mb-1">Admin Email</label><input name="email" type="email" required value="admin@experimindlabs.com" class="w-full px-3 py-2 border border-slate-200 rounded-lg"></div>
-        <div><label class="block text-slate-600 font-medium mb-1">Password</label><input name="password" type="password" required placeholder="Enter ADMIN_PASSWORD from .env" class="w-full px-3 py-2 border border-slate-200 rounded-lg"></div>
-        <div id="loginErr" class="hidden text-rose-600 font-medium"></div>
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" data-close-modal class="px-3 py-1.5 rounded-lg border border-slate-200">Cancel</button>
-          <button type="submit" id="adminLoginBtn" class="px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-medium hover:bg-indigo-700">Sign In</button>
-        </div>
-      </form>
-    `, 'max-w-sm');
-    document.getElementById('adminLoginForm')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const btn = document.getElementById('adminLoginBtn');
-      if (btn) btn.disabled = true;
-      const fd = new FormData(e.target);
-      try {
-        const res = await EL_API.req('/api/auth/login', { method: 'POST', body: { email: fd.get('email'), password: fd.get('password') } });
-        EL_API.user = res.user;
-        state.mode = 'ops';
-        EL_API.updateBadge();
-        closeModal();
-        await EL_API.init();
-        showToast('Signed in as ' + res.user.name, 'emerald');
-        const nextAct = EL_API.pendingAction;
-        EL_API.pendingAction = null;
-        if (typeof nextAct === 'function') setTimeout(() => nextAct(), 40);
-      } catch (err) {
-        const el = document.getElementById('loginErr');
-        if (el) { el.textContent = err.message; el.classList.remove('hidden'); }
-      } finally {
-        if (btn) btn.disabled = false;
-      }
-    });
+    render();
   }
 };
 
@@ -4413,27 +4652,30 @@ document.getElementById('hdrProfileBtn')?.addEventListener('click', () => {
 document.querySelectorAll('[data-mb-tab]').forEach(b => b.addEventListener('click', () => {
   state.mode = 'ops'; state.tab = b.dataset.mbTab; render();
 }));
-document.getElementById('mobileScanFab')?.addEventListener('click', () => openScannerModal());
+document.getElementById('mobileScanFab')?.addEventListener('click', () => openScannerModal('inspect'));
 document.getElementById('hdrAuthBtn')?.addEventListener('click', async () => {
   if (EL_API.user) {
     await EL_API.req('/api/auth/logout', { method: 'POST' }).catch(() => {});
     EL_API.user = null;
     EL_API.pendingAction = null;
-    state.mode = 'store';
+    EL_API._toastedConnect = false;
+    EL_API.clearPrivateState();
+    state.mode = 'ops';
     state.tab = 'overview';
-    await EL_API.init();
     EL_API.updateBadge();
-    showToast('Signed out of Admin session', 'slate');
+    render();
+    showToast('Signed out', 'slate');
   } else {
-    EL_API.openAuthModal();
+    render();
   }
 });
 
-if (location.protocol === 'http:' || location.protocol === 'https:') {
-  // Show a clean loading state while checking auth/PostgreSQL so guests never see a flash of local preview data
+if (isLiveHttp()) {
+  document.querySelector('header')?.classList.add('hidden');
   document.getElementById('opsSidebar')?.classList.add('hidden');
   document.getElementById('mobileBottomNav')?.classList.add('hidden');
-  document.getElementById('mainContent').innerHTML = '<div class="py-24 flex flex-col items-center justify-center gap-3 text-slate-500 text-xs"><div class="w-6 h-6 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div><span>Loading Experimind Labs…</span></div>';
+  document.getElementById('mainContent').className = 'flex-1 w-full p-0';
+  document.getElementById('mainContent').innerHTML = '<div class="min-h-screen flex flex-col items-center justify-center gap-3 text-slate-500 text-xs bg-slate-50"><div class="w-6 h-6 border-2 border-indigo-200 border-t-indigo-600 rounded-full animate-spin"></div><span>Loading Experimind Labs…</span></div>';
   EL_API.init();
 } else {
   render();

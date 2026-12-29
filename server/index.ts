@@ -13,7 +13,9 @@ import {
   createSession,
   getSessionUser,
   parseCookies,
-  requireAdmin
+  requireAdmin,
+  requireStaffOrAdmin,
+  requireAuth
 } from './auth';
 
 dotenv.config();
@@ -47,6 +49,8 @@ app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 const adminGuard = requireAdmin(pool);
+const staffGuard = requireStaffOrAdmin(pool);
+const authGuard = requireAuth(pool);
 
 // ==================== HEALTH & AUTH ====================
 app.get('/api/health', async (_req, res) => {
@@ -76,6 +80,10 @@ app.post('/api/auth/login', async (req, res) => {
     if (!user || !verifyPassword(String(password), user.password_hash)) {
       return res.status(401).json({ error: 'Invalid email or password.' });
     }
+    if (user.active === false) {
+      return res.status(403).json({ error: 'This account has been deactivated. Contact an Administrator.' });
+    }
+    await pool.query('UPDATE users SET last_login_at = NOW() WHERE id = $1', [user.id]);
     const { token, expiresAt } = await createSession(pool, user.id);
     res.setHeader('Set-Cookie', `${SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax${COOKIE_SECURE}; Expires=${expiresAt.toUTCString()}`);
     res.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role } });
@@ -84,7 +92,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
 });
 
-app.post('/api/auth/change-password', adminGuard, async (req, res) => {
+app.post('/api/auth/change-password', authGuard, async (req, res) => {
   const { currentPassword, newPassword } = req.body || {};
   if (!currentPassword || !newPassword || String(newPassword).length < 8) {
     return res.status(400).json({ error: 'New password must be at least 8 characters.' });
@@ -198,17 +206,25 @@ function mapOrderRow(r: Record<string, unknown>) {
   };
 }
 
-app.get('/api/bootstrap', async (req, res) => {
+function mapUserRow(r: Record<string, unknown>) {
+  return {
+    id: Number(r.id),
+    email: String(r.email || ''),
+    name: String(r.name || ''),
+    role: String(r.role || 'STAFF').toUpperCase(),
+    active: r.active !== false,
+    status: r.active === false ? 'Inactive' : 'Active',
+    lastLoginAt: r.last_login_at ? new Date(String(r.last_login_at)).toISOString().slice(0, 16).replace('T', ' ') : null,
+    createdAt: r.created_at ? new Date(String(r.created_at)).toISOString().slice(0, 10) : ''
+  };
+}
+
+app.get('/api/bootstrap', authGuard, async (req, res) => {
   try {
-    const user = await getSessionUser(pool, req);
-    const invQ = user
-      ? await pool.query('SELECT * FROM inventory_items ORDER BY id ASC')
-      : await pool.query('SELECT * FROM inventory_items WHERE storefront_visible = TRUE ORDER BY id ASC');
+    const user = (req as express.Request & { user?: { id: number; role: string } }).user!;
+    const invQ = await pool.query('SELECT * FROM inventory_items ORDER BY id ASC');
     const inventory = invQ.rows.map(mapInvRow);
-    if (!user) {
-      return res.json({ mode: 'public_storefront', inventory, stockLedger: [], serials: [], kits: [], projects: [], storeOrders: [], purchaseRequests: [], prepOrders: [], institutionalQuotes: [] });
-    }
-    const [ledgerQ, serialQ, kitsQ, projQ, ordersQ, prQ, prepQ, quoteQ] = await Promise.all([
+    const [ledgerQ, serialQ, kitsQ, projQ, ordersQ, prQ, prepQ, quoteQ, usersQ] = await Promise.all([
       pool.query(`SELECT l.*, i.name AS item_name FROM stock_ledger l LEFT JOIN inventory_items i ON i.sku = l.sku ORDER BY l.created_at DESC LIMIT 200`),
       pool.query(`SELECT s.*, i.name AS item_name FROM serial_numbers s LEFT JOIN inventory_items i ON i.sku = s.sku ORDER BY s.id DESC`),
       pool.query('SELECT * FROM kit_templates ORDER BY id ASC'),
@@ -216,10 +232,14 @@ app.get('/api/bootstrap', async (req, res) => {
       pool.query('SELECT * FROM store_orders ORDER BY created_at DESC'),
       pool.query(`SELECT pr.*, i.name AS item_name FROM purchase_requests pr LEFT JOIN inventory_items i ON i.sku = pr.sku ORDER BY pr.created_at DESC`),
       pool.query(`SELECT po.*, ii.name AS input_name, oi.name AS output_name FROM prep_orders po LEFT JOIN inventory_items ii ON ii.sku = po.input_sku LEFT JOIN inventory_items oi ON oi.sku = po.output_sku ORDER BY po.created_at DESC`),
-      pool.query('SELECT * FROM institutional_quotes ORDER BY created_at DESC')
+      pool.query('SELECT * FROM institutional_quotes ORDER BY created_at DESC'),
+      String(user.role).toUpperCase() === 'ADMIN'
+        ? pool.query('SELECT id, email, name, role, active, last_login_at, created_at FROM users ORDER BY id ASC')
+        : Promise.resolve({ rows: [] as Record<string, unknown>[] })
     ]);
     res.json({
-      mode: 'admin',
+      mode: 'authenticated',
+      role: String(user.role).toUpperCase(),
       inventory,
       stockLedger: ledgerQ.rows.map(r => ({
         id: `MOV-${r.id}`, ts: new Date(r.created_at).toISOString().slice(0, 16).replace('T', ' '),
@@ -269,7 +289,8 @@ app.get('/api/bootstrap', async (req, res) => {
         summary: r.summary || '',
         status: r.status || 'New',
         convertedProjectId: r.converted_project_id || null
-      }))
+      })),
+      teamMembers: usersQ.rows.map(mapUserRow)
     });
   } catch (err) {
     res.status(500).json({ error: String(err) });
@@ -277,12 +298,12 @@ app.get('/api/bootstrap', async (req, res) => {
 });
 
 // ==================== INVENTORY & LOCAL IMAGE UPLOADS ====================
-app.get('/api/inventory', adminGuard, async (_req, res) => {
+app.get('/api/inventory', authGuard, async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM inventory_items ORDER BY id ASC');
   res.json(rows.map(mapInvRow));
 });
 
-app.post('/api/inventory', adminGuard, async (req, res) => {
+app.post('/api/inventory', staffGuard, async (req, res) => {
   const b = req.body || {};
   const sku = String(b.sku || '').trim();
   const name = String(b.name || '').trim();
@@ -336,7 +357,7 @@ app.post('/api/inventory', adminGuard, async (req, res) => {
   }
 });
 
-app.put('/api/inventory/:sku', adminGuard, async (req, res) => {
+app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
   const b = req.body || {};
   const hasLoc = b.location !== undefined || b.rack !== undefined || b.shelf !== undefined || b.box !== undefined;
   const loc = parseLocationParts(b);
@@ -392,7 +413,7 @@ app.put('/api/inventory/:sku', adminGuard, async (req, res) => {
   }
 });
 
-app.delete('/api/inventory/:sku', adminGuard, async (req, res) => {
+app.delete('/api/inventory/:sku', staffGuard, async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -412,7 +433,7 @@ app.delete('/api/inventory/:sku', adminGuard, async (req, res) => {
   }
 });
 
-app.post('/api/inventory/import', adminGuard, async (req, res) => {
+app.post('/api/inventory/import', staffGuard, async (req, res) => {
   const items = Array.isArray(req.body?.items) ? req.body.items : [];
   if (!items.length) return res.status(400).json({ error: 'Provide an items array.' });
   const client = await pool.connect();
@@ -444,7 +465,7 @@ app.post('/api/inventory/import', adminGuard, async (req, res) => {
 });
 
 // Atomic row-locked stock movement
-app.post('/api/inventory/movements', adminGuard, async (req, res) => {
+app.post('/api/inventory/movements', staffGuard, async (req, res) => {
   const b = req.body || {};
   const sku = b.sku;
   const movementType = b.movementType || b.type || 'ADJUSTMENT';
@@ -483,7 +504,7 @@ app.post('/api/inventory/movements', adminGuard, async (req, res) => {
 });
 
 // ==================== PURCHASE REQUESTS & IN-HOUSE PREP ====================
-app.post('/api/purchase-requests', adminGuard, async (req, res) => {
+app.post('/api/purchase-requests', staffGuard, async (req, res) => {
   const b = req.body || {};
   if (!b.sku || !b.qty) return res.status(400).json({ error: 'SKU and quantity are required.' });
   const id = b.id || `PR-${Date.now()}`;
@@ -499,13 +520,13 @@ app.post('/api/purchase-requests', adminGuard, async (req, res) => {
   }
 });
 
-app.post('/api/purchase-requests/:id/approve', adminGuard, async (req, res) => {
+app.post('/api/purchase-requests/:id/approve', staffGuard, async (req, res) => {
   const { rows } = await pool.query('UPDATE purchase_requests SET status = $2 WHERE id = $1 RETURNING *', [req.params.id, 'Approved']);
   if (!rows.length) return res.status(404).json({ error: 'Purchase Request not found.' });
   res.json(rows[0]);
 });
 
-app.post('/api/purchase-requests/:id/receive', adminGuard, async (req, res) => {
+app.post('/api/purchase-requests/:id/receive', staffGuard, async (req, res) => {
   const actor = (req as express.Request & { user?: { name: string } }).user?.name || 'Admin';
   const client = await pool.connect();
   try {
@@ -534,7 +555,7 @@ app.post('/api/purchase-requests/:id/receive', adminGuard, async (req, res) => {
   }
 });
 
-app.post('/api/prep-orders', adminGuard, async (req, res) => {
+app.post('/api/prep-orders', staffGuard, async (req, res) => {
   const b = req.body || {};
   if (!b.process || !b.inputSku || !b.outputSku) return res.status(400).json({ error: 'Process, input SKU, and output SKU are required.' });
   const id = b.id || `PREP-${Date.now()}`;
@@ -550,7 +571,7 @@ app.post('/api/prep-orders', adminGuard, async (req, res) => {
   }
 });
 
-app.post('/api/prep-orders/:id/complete', adminGuard, async (req, res) => {
+app.post('/api/prep-orders/:id/complete', staffGuard, async (req, res) => {
   const actor = (req as express.Request & { user?: { name: string } }).user?.name || 'Admin';
   const client = await pool.connect();
   try {
@@ -590,7 +611,7 @@ app.post('/api/prep-orders/:id/complete', adminGuard, async (req, res) => {
 });
 
 // Local disk image upload (PNG/JPEG/WebP data URL -> /uploads/<uuid>.<ext>)
-app.post('/api/uploads/image', adminGuard, async (req, res) => {
+app.post('/api/uploads/image', staffGuard, async (req, res) => {
   const { dataUrl } = req.body || {};
   const match = String(dataUrl || '').match(/^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i);
   if (!match) return res.status(400).json({ error: 'Only PNG, JPEG, or WebP images are supported.' });
@@ -608,12 +629,12 @@ app.post('/api/uploads/image', adminGuard, async (req, res) => {
 });
 
 // ==================== SERIAL NUMBERS ====================
-app.get('/api/serials', adminGuard, async (_req, res) => {
+app.get('/api/serials', authGuard, async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM serial_numbers ORDER BY id DESC');
   res.json(rows);
 });
 
-app.post('/api/serials', adminGuard, async (req, res) => {
+app.post('/api/serials', staffGuard, async (req, res) => {
   const { serial, sku, status, assignedTo, notes } = req.body || {};
   if (!serial || !sku) return res.status(400).json({ error: 'Serial code and SKU are required.' });
   try {
@@ -627,7 +648,7 @@ app.post('/api/serials', adminGuard, async (req, res) => {
   }
 });
 
-app.patch('/api/serials/:id', adminGuard, async (req, res) => {
+app.patch('/api/serials/:id', staffGuard, async (req, res) => {
   const { status, assignedTo, notes } = req.body || {};
   const { rows } = await pool.query(
     'UPDATE serial_numbers SET status = COALESCE($2, status), assigned_to = COALESCE($3, assigned_to), notes = COALESCE($4, notes) WHERE serial_code = $1 OR CAST(id AS TEXT) = $1 RETURNING *',
@@ -638,12 +659,12 @@ app.patch('/api/serials/:id', adminGuard, async (req, res) => {
 });
 
 // ==================== KITS & PROJECTS ====================
-app.get('/api/kits', adminGuard, async (_req, res) => {
+app.get('/api/kits', authGuard, async (_req, res) => {
   const { rows } = await pool.query('SELECT payload FROM kit_templates ORDER BY id ASC');
   res.json(rows.map(r => r.payload));
 });
 
-app.put('/api/kits/:id', adminGuard, async (req, res) => {
+app.put('/api/kits/:id', staffGuard, async (req, res) => {
   const payload = req.body || {};
   const { rows } = await pool.query(
     `INSERT INTO kit_templates (id, name, category, payload) VALUES ($1,$2,$3,$4)
@@ -654,12 +675,12 @@ app.put('/api/kits/:id', adminGuard, async (req, res) => {
   res.json(rows[0].payload);
 });
 
-app.get('/api/projects', adminGuard, async (_req, res) => {
+app.get('/api/projects', authGuard, async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM projects ORDER BY updated_at DESC');
   res.json(rows);
 });
 
-app.put('/api/projects/:id', adminGuard, async (req, res) => {
+app.put('/api/projects/:id', staffGuard, async (req, res) => {
   const b = req.body || {};
   const stageName = b.stage || LIFECYCLE_STAGES[Number(b.stageIndex ?? 0)] || 'Lead';
   const budget = Number(b.budgetINR ?? b.budgetInr ?? 0);
@@ -689,17 +710,17 @@ app.put('/api/projects/:id', adminGuard, async (req, res) => {
 });
 
 // ==================== PUBLIC STOREFRONT & ADMIN QUEUE ====================
-app.get('/api/store/catalog', async (_req, res) => {
+app.get('/api/store/catalog', authGuard, async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM inventory_items WHERE storefront_visible = TRUE ORDER BY id ASC');
   res.json(rows.map(mapInvRow));
 });
 
-app.get('/api/store/orders', adminGuard, async (_req, res) => {
+app.get('/api/store/orders', authGuard, async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM store_orders ORDER BY created_at DESC');
   res.json(rows.map(mapOrderRow));
 });
 
-app.get('/api/store/orders/track', async (req, res) => {
+app.get('/api/store/orders/track', authGuard, async (req, res) => {
   const code = String(req.query.code || '').trim();
   if (!code) return res.status(400).json({ error: 'Order code is required.' });
   const { rows } = await pool.query(
@@ -717,7 +738,7 @@ app.get('/api/store/orders/track', async (req, res) => {
 });
 
 // Public checkout / quote submission (no admin login required)
-app.post('/api/store/orders', async (req, res) => {
+app.post('/api/store/orders', staffGuard, async (req, res) => {
   const b = req.body || {};
   if (!b.customer || !Array.isArray(b.items) || !b.items.length) {
     return res.status(400).json({ error: 'Customer name and at least one item are required.' });
@@ -740,7 +761,7 @@ app.post('/api/store/orders', async (req, res) => {
   }
 });
 
-app.post('/api/store/orders/:id/utr', async (req, res) => {
+app.post('/api/store/orders/:id/utr', staffGuard, async (req, res) => {
   const utr = String(req.body?.utr || '').trim();
   if (!utr) return res.status(400).json({ error: 'UTR reference is required.' });
   const { rows } = await pool.query(
@@ -752,7 +773,7 @@ app.post('/api/store/orders/:id/utr', async (req, res) => {
 });
 
 // Admin order status transition with atomic stock deduction on Dispatch
-app.post('/api/store/orders/:id/status', adminGuard, async (req, res) => {
+app.post('/api/store/orders/:id/status', staffGuard, async (req, res) => {
   const { status } = req.body || {};
   const actor = (req as express.Request & { user?: { name: string } }).user?.name || 'Admin';
   const client = await pool.connect();
@@ -806,12 +827,12 @@ function mapQuoteRow(r: Record<string, unknown>) {
   };
 }
 
-app.get('/api/store/quotes', adminGuard, async (_req, res) => {
+app.get('/api/store/quotes', authGuard, async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM institutional_quotes ORDER BY created_at DESC');
   res.json(rows.map(mapQuoteRow));
 });
 
-app.post('/api/store/quotes', async (req, res) => {
+app.post('/api/store/quotes', staffGuard, async (req, res) => {
   const b = req.body || {};
   const org = String(b.org || '').trim();
   const contact = String(b.contact || '').trim();
@@ -833,7 +854,7 @@ app.post('/api/store/quotes', async (req, res) => {
   }
 });
 
-app.post('/api/store/quotes/:id/convert', adminGuard, async (req, res) => {
+app.post('/api/store/quotes/:id/convert', staffGuard, async (req, res) => {
   const projectId = String(req.body?.projectId || '').trim();
   if (!projectId) return res.status(400).json({ error: 'projectId is required.' });
   const { rows } = await pool.query(
@@ -842,6 +863,99 @@ app.post('/api/store/quotes/:id/convert', adminGuard, async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: 'Quote not found.' });
   res.json(mapQuoteRow(rows[0]));
+});
+
+// ==================== USER MANAGEMENT (ADMIN ONLY) ====================
+const ALLOWED_ROLES = ['ADMIN', 'STAFF', 'VIEWER'];
+
+app.get('/api/users', adminGuard, async (_req, res) => {
+  const { rows } = await pool.query('SELECT id, email, name, role, active, last_login_at, created_at FROM users ORDER BY id ASC');
+  res.json(rows.map(mapUserRow));
+});
+
+app.post('/api/users', adminGuard, async (req, res) => {
+  const b = req.body || {};
+  const name = String(b.name || '').trim();
+  const email = String(b.email || '').trim().toLowerCase();
+  const role = String(b.role || 'STAFF').toUpperCase();
+  const customPass = String(b.password || '').trim();
+  if (!name || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Valid name and email address are required.' });
+  }
+  if (!ALLOWED_ROLES.includes(role)) {
+    return res.status(400).json({ error: 'Role must be ADMIN, STAFF, or VIEWER.' });
+  }
+  if (customPass && customPass.length < 8) {
+    return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  }
+  const existing = await pool.query('SELECT id FROM users WHERE LOWER(email) = LOWER($1)', [email]);
+  if (existing.rows.length) {
+    return res.status(409).json({ error: 'A user with this email already exists.' });
+  }
+  const tempPassword = customPass || crypto.randomBytes(12).toString('base64url');
+  const { rows } = await pool.query(
+    `INSERT INTO users (email, name, role, active, password_hash)
+     VALUES ($1, $2, $3, TRUE, $4)
+     RETURNING id, email, name, role, active, last_login_at, created_at`,
+    [email, name, role, hashPassword(tempPassword)]
+  );
+  res.status(201).json({ user: mapUserRow(rows[0]), temporaryPassword: customPass ? null : tempPassword });
+});
+
+app.patch('/api/users/:id', adminGuard, async (req, res) => {
+  const targetId = Number(req.params.id);
+  const actor = (req as express.Request & { user?: { id: number } }).user!;
+  if (!Number.isInteger(targetId)) return res.status(400).json({ error: 'Invalid user ID.' });
+  const curQ = await pool.query('SELECT * FROM users WHERE id = $1', [targetId]);
+  if (!curQ.rows.length) return res.status(404).json({ error: 'User not found.' });
+  const cur = curQ.rows[0];
+  const b = req.body || {};
+  const nextName = b.name !== undefined ? String(b.name).trim() : String(cur.name);
+  const nextRole = b.role !== undefined ? String(b.role).toUpperCase() : String(cur.role).toUpperCase();
+  const nextActive = b.active !== undefined ? Boolean(b.active) : cur.active !== false;
+  if (!nextName) return res.status(400).json({ error: 'Name is required.' });
+  if (!ALLOWED_ROLES.includes(nextRole)) return res.status(400).json({ error: 'Role must be ADMIN, STAFF, or VIEWER.' });
+  if (targetId === actor.id && !nextActive) return res.status(400).json({ error: 'You cannot deactivate your own account.' });
+  if (targetId === actor.id && nextRole !== 'ADMIN') return res.status(400).json({ error: 'You cannot remove your own ADMIN role.' });
+  if (String(cur.role).toUpperCase() === 'ADMIN' && cur.active !== false && (nextRole !== 'ADMIN' || !nextActive)) {
+    const cntQ = await pool.query(`SELECT COUNT(*)::int AS c FROM users WHERE UPPER(role) = 'ADMIN' AND active = TRUE`);
+    if (cntQ.rows[0].c <= 1) return res.status(400).json({ error: 'At least one active ADMIN account is required.' });
+  }
+  const { rows } = await pool.query(
+    `UPDATE users SET name = $2, role = $3, active = $4 WHERE id = $1
+     RETURNING id, email, name, role, active, last_login_at, created_at`,
+    [targetId, nextName, nextRole, nextActive]
+  );
+  if (!nextActive) await pool.query('DELETE FROM sessions WHERE user_id = $1', [targetId]);
+  res.json({ user: mapUserRow(rows[0]) });
+});
+
+app.post('/api/users/:id/reset-password', adminGuard, async (req, res) => {
+  const targetId = Number(req.params.id);
+  if (!Number.isInteger(targetId)) return res.status(400).json({ error: 'Invalid user ID.' });
+  const curQ = await pool.query('SELECT id FROM users WHERE id = $1', [targetId]);
+  if (!curQ.rows.length) return res.status(404).json({ error: 'User not found.' });
+  const customPass = String(req.body?.password || '').trim();
+  if (customPass && customPass.length < 8) return res.status(400).json({ error: 'Password must be at least 8 characters.' });
+  const tempPassword = customPass || crypto.randomBytes(12).toString('base64url');
+  await pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [targetId, hashPassword(tempPassword)]);
+  await pool.query('DELETE FROM sessions WHERE user_id = $1', [targetId]);
+  res.json({ ok: true, temporaryPassword: customPass ? null : tempPassword });
+});
+
+app.delete('/api/users/:id', adminGuard, async (req, res) => {
+  const targetId = Number(req.params.id);
+  const actor = (req as express.Request & { user?: { id: number } }).user!;
+  if (!Number.isInteger(targetId)) return res.status(400).json({ error: 'Invalid user ID.' });
+  if (targetId === actor.id) return res.status(400).json({ error: 'You cannot delete your own account.' });
+  const curQ = await pool.query('SELECT id, role, active FROM users WHERE id = $1', [targetId]);
+  if (!curQ.rows.length) return res.status(404).json({ error: 'User not found.' });
+  if (String(curQ.rows[0].role).toUpperCase() === 'ADMIN' && curQ.rows[0].active !== false) {
+    const cntQ = await pool.query(`SELECT COUNT(*)::int AS c FROM users WHERE UPPER(role) = 'ADMIN' AND active = TRUE`);
+    if (cntQ.rows[0].c <= 1) return res.status(400).json({ error: 'Cannot delete the last active ADMIN account.' });
+  }
+  await pool.query('DELETE FROM users WHERE id = $1', [targetId]);
+  res.json({ ok: true });
 });
 
 // Serve Frontend SPA (never cache HTML shell so UI updates apply immediately)
