@@ -2388,7 +2388,10 @@ function renderRackMapTab() {
             <div class="text-xs font-bold text-white font-mono">${esc(u.id)}</div>
             <div class="text-[10px] text-slate-300 truncate">${esc(u.name)}</div>
           </div>
-          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 shrink-0">${totalInUnit} SKUs</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-700 text-slate-200">${totalInUnit} SKUs</span>
+            <button type="button" data-del-unit="${esc(u.id)}" title="Remove rack ${esc(u.id)}" aria-label="Remove rack ${esc(u.id)}" class="p-1 rounded text-slate-400 hover:text-rose-300 hover:bg-slate-700"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+          </div>
         </div>
         <div class="space-y-1.5">
           ${slots.map(sc => {
@@ -2422,7 +2425,10 @@ function renderRackMapTab() {
             <div class="text-xs font-bold text-amber-950 font-mono">${esc(u.id)} — ${esc(u.name)}</div>
             <div class="text-[10px] text-amber-800/80">Click any cubby to view items, rename its zone label, quick-assign SKUs, or print a physical sticker.</div>
           </div>
-          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-900">${totalInUnit} SKUs</span>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-900">${totalInUnit} SKUs</span>
+            <button type="button" data-del-unit="${esc(u.id)}" title="Remove ${esc(u.id)}" aria-label="Remove ${esc(u.id)}" class="p-1 rounded text-amber-700/70 hover:text-rose-600 hover:bg-white"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+          </div>
         </div>
         <div class="overflow-x-auto pb-1">
           <div class="min-w-[640px] space-y-2">
@@ -2486,7 +2492,10 @@ function renderRackMapTab() {
                   <button type="button" data-open-slot="${esc(u.id)}::MAIN" class="w-full text-left rounded-xl border-2 border-amber-200 bg-amber-50/50 hover:border-indigo-400 p-4 space-y-2 transition">
                     <div class="flex items-center justify-between gap-2">
                       <span class="font-mono text-xs font-bold text-amber-950">${esc(u.id)}</span>
-                      <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-amber-200 text-slate-700">${cnt} SKUs</span>
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-amber-200 text-slate-700">${cnt} SKUs</span>
+                        <span role="button" tabindex="0" data-del-unit="${esc(u.id)}" title="Remove ${esc(u.id)}" class="p-1 rounded text-amber-700/70 hover:text-rose-600 hover:bg-white"><i data-lucide="trash-2" class="w-3 h-3"></i></span>
+                      </div>
                     </div>
                     <div class="text-xs font-semibold text-slate-800">${esc(u.name)}</div>
                     <div class="text-[10px] text-slate-500">${esc(u.slotLabels?.MAIN || 'Tap to view / assign items')}</div>
@@ -2746,9 +2755,10 @@ function renderProcurementPrepTab() {
                 <div class="font-medium text-slate-900 mt-1">${esc(pr.itemName)} <span class="font-mono text-slate-400">(${esc(pr.sku)})</span> × <b>${pr.qty}</b></div>
                 <div class="text-[11px] text-slate-500">Purpose: ${esc(pr.purpose)} · Supplier: ${esc(pr.supplier)} · Est. ₹${Number(pr.estCost||0).toLocaleString('en-IN')}</div>
               </div>
-              <div class="shrink-0 flex gap-1.5">
+              <div class="shrink-0 flex flex-wrap gap-1.5">
                 ${pr.status === 'Pending Approval' ? `<button data-pr-approve="${esc(pr.id)}" class="px-2.5 py-1 text-[11px] font-medium bg-indigo-50 text-indigo-700 rounded-md hover:bg-indigo-100">Approve</button>` : ''}
                 ${pr.status === 'Approved' ? `<button data-pr-receive="${esc(pr.id)}" class="px-2.5 py-1 text-[11px] font-medium bg-teal-600 text-white rounded-md hover:bg-teal-700">Receive Goods</button>` : ''}
+                ${pr.status !== 'Received' ? `<button data-pr-delete="${esc(pr.id)}" class="px-2 py-1 text-[11px] font-medium bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-md">Delete</button>` : ''}
               </div>
             </div>
           `).join('')}
@@ -2776,8 +2786,8 @@ function renderProcurementPrepTab() {
                 <div class="font-medium text-slate-900 mt-1">${esc(po.inputName)} (${po.inputQty}) → <b>${esc(po.outputName)} (${po.outputQty})</b></div>
                 <div class="text-[11px] text-slate-500">Ref: ${esc(po.projectRef)} · Created ${esc(po.createdAt)}</div>
               </div>
-              <div class="shrink-0">
-                ${po.status !== 'Completed' ? `<button data-prep-complete="${esc(po.id)}" class="px-2.5 py-1 text-[11px] font-medium bg-teal-600 text-white rounded-md hover:bg-teal-700">Complete &amp; Stock</button>` : '<span class="text-[11px] text-teal-700 font-medium">✓ In Stock</span>'}
+              <div class="shrink-0 flex flex-wrap items-center gap-1.5">
+                ${po.status !== 'Completed' ? `<button data-prep-complete="${esc(po.id)}" class="px-2.5 py-1 text-[11px] font-medium bg-teal-600 text-white rounded-md hover:bg-teal-700">Complete &amp; Stock</button><button data-prep-delete="${esc(po.id)}" class="px-2 py-1 text-[11px] font-medium bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-md">Delete</button>` : '<span class="text-[11px] text-teal-700 font-medium">✓ In Stock</span>'}
               </div>
             </div>
           `).join('')}
@@ -2799,7 +2809,7 @@ function renderSerialsTab() {
       <div class="overflow-x-auto">
         <table class="w-full text-left text-xs">
           <thead class="bg-slate-50 text-slate-500 border-b border-slate-200">
-            <tr><th class="px-4 py-2.5 font-medium">Serial Number</th><th class="px-4 py-2.5 font-medium">Item</th><th class="px-4 py-2.5 font-medium">Location / Assignment</th><th class="px-4 py-2.5 font-medium">Status</th><th class="px-4 py-2.5 font-medium text-right">Label</th></tr>
+            <tr><th class="px-4 py-2.5 font-medium">Serial Number</th><th class="px-4 py-2.5 font-medium">Item</th><th class="px-4 py-2.5 font-medium">Location / Assignment</th><th class="px-4 py-2.5 font-medium">Status</th><th class="px-4 py-2.5 font-medium text-right">Actions</th></tr>
           </thead>
           <tbody class="divide-y divide-slate-100">
             ${state.serialNumbers.length === 0 ? `<tr><td colspan="5" class="px-4 py-8 text-center text-slate-400">No serial numbers registered yet. Click <b>+ Generate Serial</b> to assign serial codes to kits or tools.</td></tr>` : state.serialNumbers.map(s => `
@@ -2812,7 +2822,10 @@ function renderSerialsTab() {
                     ${['In Stock','Assigned','Dispatched','Loaned'].map(st => `<option ${s.status===st?'selected':''}>${st}</option>`).join('')}
                   </select>
                 </td>
-                <td class="px-4 py-2.5 text-right"><button data-print-serial="${esc(s.serial)}" class="px-2 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded">Barcode</button></td>
+                <td class="px-4 py-2.5 text-right whitespace-nowrap space-x-1">
+                  <button data-print-serial="${esc(s.serial)}" class="px-2 py-1 text-[11px] bg-slate-100 hover:bg-slate-200 rounded">Barcode</button>
+                  <button data-serial-delete="${esc(String(s.id ?? s.serial))}" data-serial-code="${esc(s.serial)}" class="px-2 py-1 text-[11px] font-medium bg-rose-50 hover:bg-rose-100 text-rose-600 rounded">Delete</button>
+                </td>
               </tr>
             `).join('')}
           </tbody>
@@ -2977,7 +2990,7 @@ function renderKitBuilder() {
             <div class="flex flex-wrap gap-1.5 shrink-0">
               ${!isPrastuti ? `<button id="assembleKitBtn" class="px-3 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"><i data-lucide="package-plus" class="w-3.5 h-3.5"></i> Assemble Kits</button>` : `<button id="addSubjectBtn" class="px-2.5 py-1.5 text-xs font-medium border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap shrink-0">+ Subject</button>`}
               <button id="publishKitBtn" class="px-2.5 py-1.5 text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white rounded-lg whitespace-nowrap shrink-0">${kit.status === 'Draft' ? `Publish v${kit.version || 1}` : `Publish v${(kit.version || 1) + 1}`}</button>
-              <button id="deleteKitBtn" title="Delete Kit" aria-label="Delete Kit" class="p-1.5 text-rose-600 border border-rose-200 hover:bg-rose-50 rounded-lg shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+              <button id="deleteKitBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete</button>
             </div>
           </div>
 
@@ -3067,16 +3080,31 @@ function renderKitBuilder() {
                   <div class="border border-slate-200 rounded-lg overflow-hidden">
                     <div class="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
                       <div class="font-semibold text-xs text-slate-800 flex items-center gap-2 flex-wrap"><span>${esc(sub.name)}</span><span class="text-[10px] font-normal px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-500">${sub.hasCommonCrate ? 'Has Grade Common Crates' : 'No Grade Common Crates'}</span></div>
-                      <button data-add-grade="${sub.id}" class="text-[11px] font-medium text-indigo-600 whitespace-nowrap">+ Add Grade</button>
+                      <div class="flex items-center gap-2 shrink-0">
+                        <button data-add-grade="${sub.id}" class="text-[11px] font-medium text-indigo-600 whitespace-nowrap">+ Add Grade</button>
+                        <button data-del-sub="${sub.id}" class="text-[11px] font-medium text-rose-600 hover:underline whitespace-nowrap">Delete</button>
+                      </div>
                     </div>
                     <div class="p-3 space-y-3">
                       ${(sub.grades || []).map(g => `
                         <div class="pl-3 border-l-2 border-indigo-200 space-y-2">
-                          <div class="flex items-center justify-between"><span class="text-xs font-semibold text-slate-800">${esc(g.name)}</span><button data-add-activity="${sub.id}:${g.id}" class="text-[11px] font-medium text-indigo-600">+ Add Activity</button></div>
+                          <div class="flex items-center justify-between gap-2">
+                            <span class="text-xs font-semibold text-slate-800">${esc(g.name)}</span>
+                            <div class="flex items-center gap-2 shrink-0">
+                              <button data-add-activity="${sub.id}:${g.id}" class="text-[11px] font-medium text-indigo-600">+ Add Activity</button>
+                              <button data-del-grade="${sub.id}:${g.id}" class="text-[11px] text-rose-600 hover:underline">Delete</button>
+                            </div>
+                          </div>
                           ${(g.activities || []).map(act => `
                             <div class="bg-slate-50/80 border border-slate-200/80 rounded-lg p-2.5">
-                              <div class="flex items-center justify-between"><div class="text-xs font-medium text-slate-900"><span class="font-mono text-indigo-600 mr-1.5">${esc(act.code)}</span>${esc(act.name)}</div><button data-add-mat="${sub.id}:${g.id}:${act.id}" class="text-[11px] text-slate-600 hover:text-indigo-600">+ Material</button></div>
-                              <div class="mt-2 flex flex-wrap gap-1.5">${(act.materials || []).map(m => `<span class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-white border border-slate-200 rounded-md text-slate-700"><span class="font-mono text-slate-500">${esc(m.sku)}</span> ${esc(m.name)} <b class="font-mono text-indigo-700">×${m.qty}</b></span>`).join('')}</div>
+                              <div class="flex items-center justify-between gap-2">
+                                <div class="text-xs font-medium text-slate-900 min-w-0 truncate"><span class="font-mono text-indigo-600 mr-1.5">${esc(act.code)}</span>${esc(act.name)}</div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                  <button data-add-mat="${sub.id}:${g.id}:${act.id}" class="text-[11px] text-slate-600 hover:text-indigo-600">+ Material</button>
+                                  <button data-del-act="${sub.id}:${g.id}:${act.id}" class="text-[11px] text-rose-600 hover:underline">Delete</button>
+                                </div>
+                              </div>
+                              <div class="mt-2 flex flex-wrap gap-1.5">${(act.materials || []).map((m, mi) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] bg-white border border-slate-200 rounded-md text-slate-700"><span class="font-mono text-slate-500">${esc(m.sku)}</span> ${esc(m.name)} <b class="font-mono text-indigo-700">×${m.qty}</b><button type="button" data-del-mat="${sub.id}:${g.id}:${act.id}:${mi}" class="ml-0.5 text-slate-400 hover:text-rose-600 font-bold" title="Remove material">×</button></span>`).join('')}</div>
                             </div>
                           `).join('')}
                         </div>
@@ -3178,8 +3206,9 @@ function renderProjects() {
           <span class="px-2.5 py-1 text-[11px] font-semibold rounded-full border ${typeMeta.badge} whitespace-nowrap">${esc(typeMeta.short)}</span>
           ${proj.stockDeducted ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-teal-50 text-teal-700 border border-teal-200 whitespace-nowrap">✓ Stock Deducted</span>` : ''}
         </div>
-        <div class="flex items-center gap-2 shrink-0">
-          <button id="deleteProjBtn" title="Delete Project" aria-label="Delete Project" class="p-2 text-rose-600 border border-rose-200 hover:bg-rose-50 rounded-lg shrink-0"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button id="editProjBtn" type="button" class="px-2.5 py-2 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit</button>
+          <button id="deleteProjBtn" type="button" class="px-2.5 py-2 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete</button>
           <button id="newProjBtn" class="px-3 py-2 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"><i data-lucide="plus" class="w-3.5 h-3.5"></i> New Project</button>
         </div>
       </div>
@@ -3300,9 +3329,10 @@ function renderProjects() {
               <div class="p-4 space-y-3">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div><div class="text-sm font-semibold text-slate-900">${esc(s.name)}</div><div class="text-xs text-slate-500">${esc(s.location)}</div></div>
-                  <div class="flex flex-wrap gap-2 text-[11px]">
+                  <div class="flex flex-wrap items-center gap-2 text-[11px]">
                     <span class="px-2 py-1 rounded bg-slate-100 text-slate-700 font-medium">Science Common Crates: <b class="font-mono">${(s.sciG8||0)+(s.sciG9||0)+(s.sciG10||0)}</b></span>
                     <span class="px-2 py-1 rounded bg-indigo-50 text-indigo-700 font-medium">Universal Crates: <b class="font-mono">${Math.min(s.completeSciSets||0, Math.min(s.sciG8||0,s.sciG9||0,s.sciG10||0))}</b></span>
+                    <button type="button" data-del-school="${esc(s.id)}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 font-medium">Delete</button>
                   </div>
                 </div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2.5 text-xs">
@@ -3446,7 +3476,10 @@ function renderProjects() {
                     <div class="font-medium text-slate-900">${esc(ex.desc)}</div>
                     <div class="text-slate-500">${esc(ex.date)} · <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">${esc(ex.category)}</span></div>
                   </div>
-                  <div class="font-mono font-semibold text-slate-900">${formatINR(ex.amount)}</div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <div class="font-mono font-semibold text-slate-900">${formatINR(ex.amount)}</div>
+                    <button type="button" data-del-expense="${esc(ex.id)}" class="px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-medium">Delete</button>
+                  </div>
                 </div>
               `).join('') || '<div class="p-6 text-center text-slate-400">No expenses recorded yet.</div>'}
             </div>
@@ -3456,13 +3489,13 @@ function renderProjects() {
         <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
           <div class="flex items-center justify-between"><div><h2 class="text-sm font-semibold text-slate-900">Versioned Site Surveys</h2><p class="text-xs text-slate-500">Every school visit creates an immutable version.</p></div><button id="addSurveyBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg">+ New Survey Version</button></div>
           ${proj.surveys.length === 0 ? `<div class="p-6 text-center text-xs text-slate-400">No site surveys recorded yet.</div>` :
-            proj.surveys.slice().reverse().map(sv => `<div class="border border-slate-200 rounded-lg p-4 space-y-2 text-xs"><div class="flex items-center justify-between"><span class="font-semibold text-slate-900">Survey v${sv.version} — ${esc(sv.school)}</span><span class="font-mono text-slate-400">${esc(sv.date)}</span></div><div class="grid sm:grid-cols-2 gap-2 text-slate-600"><div><b>Rooms:</b> ${sv.rooms} · <b>Dimensions:</b> ${esc(sv.dimensions)}</div><div><b>Electrical:</b> ${esc(sv.electrical)}</div><div><b>Furniture:</b> ${esc(sv.furniture)}</div><div><b>Existing:</b> ${esc(sv.existingEquipment)}</div></div><div class="text-slate-500 pt-1 border-t border-slate-100"><b>Notes:</b> ${esc(sv.notes)}</div></div>`).join('')}
+            proj.surveys.slice().reverse().map((sv, ridx) => `<div class="border border-slate-200 rounded-lg p-4 space-y-2 text-xs"><div class="flex items-center justify-between gap-2"><span class="font-semibold text-slate-900">Survey v${sv.version} — ${esc(sv.school)}</span><div class="flex items-center gap-2"><span class="font-mono text-slate-400">${esc(sv.date)}</span><button type="button" data-del-survey="${proj.surveys.length - 1 - ridx}" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-medium">Delete</button></div></div><div class="grid sm:grid-cols-2 gap-2 text-slate-600"><div><b>Rooms:</b> ${sv.rooms} · <b>Dimensions:</b> ${esc(sv.dimensions)}</div><div><b>Electrical:</b> ${esc(sv.electrical)}</div><div><b>Furniture:</b> ${esc(sv.furniture)}</div><div><b>Existing:</b> ${esc(sv.existingEquipment)}</div></div><div class="text-slate-500 pt-1 border-t border-slate-100"><b>Notes:</b> ${esc(sv.notes)}</div></div>`).join('')}
         </div>
       ` : state.projSubTab === 'tasks' ? `
         <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-4">
           <div class="flex items-center justify-between"><div><h2 class="text-sm font-semibold text-slate-900">Project Tasks & Checklists</h2><p class="text-xs text-slate-500">Assign preparation, fabrication, and packing across your team.</p></div><button id="addTaskBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg">+ Add Task</button></div>
           <div class="space-y-3">
-            ${proj.tasks.map(t => `<div class="border border-slate-200 rounded-lg p-3.5 space-y-2"><div class="flex items-start justify-between gap-2"><label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" data-toggle-task="${t.id}" ${t.done?'checked':''} class="w-4 h-4 rounded text-indigo-600"/><span class="text-sm font-medium ${t.done?'line-through text-slate-400':'text-slate-900'}">${esc(t.title)}</span></label><div class="flex items-center gap-2 text-[11px]"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700">${esc(t.assignee)}</span><span class="font-mono text-slate-400">${esc(t.due)}</span></div></div><div class="pl-6 flex flex-wrap gap-3 text-xs text-slate-600">${t.checklist.map((c, ci) => `<label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-toggle-subtask="${t.id}:${ci}" ${c.ok?'checked':''} class="rounded text-teal-600"/><span class="${c.ok?'line-through text-slate-400':''}">${esc(c.text)}</span></label>`).join('')}</div></div>`).join('')}
+            ${proj.tasks.map(t => `<div class="border border-slate-200 rounded-lg p-3.5 space-y-2"><div class="flex items-start justify-between gap-2"><label class="flex items-center gap-2.5 cursor-pointer"><input type="checkbox" data-toggle-task="${t.id}" ${t.done?'checked':''} class="w-4 h-4 rounded text-indigo-600"/><span class="text-sm font-medium ${t.done?'line-through text-slate-400':'text-slate-900'}">${esc(t.title)}</span></label><div class="flex flex-wrap items-center justify-end gap-1.5 text-[11px] shrink-0"><span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700">${esc(t.assignee)}</span><span class="font-mono text-slate-400">${esc(t.due)}</span><button type="button" data-del-task="${esc(t.id)}" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-600 font-medium">Delete</button></div></div><div class="pl-6 flex flex-wrap gap-3 text-xs text-slate-600">${(t.checklist || []).map((c, ci) => `<label class="flex items-center gap-1.5 cursor-pointer"><input type="checkbox" data-toggle-subtask="${t.id}:${ci}" ${c.ok?'checked':''} class="rounded text-teal-600"/><span class="${c.ok?'line-through text-slate-400':''}">${esc(c.text)}</span></label>`).join('')}</div></div>`).join('') || '<div class="p-6 text-center text-xs text-slate-400">No tasks yet. Click <b>+ Add Task</b> to start.</div>'}
           </div>
         </div>
       ` : state.projSubTab === 'packing' ? `
@@ -3477,7 +3510,7 @@ function renderProjects() {
       ` : `
         <div class="bg-white rounded-xl border border-slate-200 p-4 space-y-3">
           <div class="flex items-center justify-between"><div><h2 class="text-sm font-semibold text-slate-900">Reusable Workshop Equipment Loans</h2><p class="text-xs text-slate-500">Issue and return reusable workshop tools.</p></div><button id="addLoanBtn" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg">+ Issue Equipment</button></div>
-          <div class="divide-y divide-slate-100 text-xs">${proj.loans.map(ln => `<div class="py-3 flex items-center justify-between gap-3"><div><div class="font-medium text-slate-900">${esc(ln.itemName)} <span class="font-mono text-slate-400">(${esc(ln.itemSku)} ×${ln.qty})</span></div><div class="text-slate-500">Issued to: ${esc(ln.borrower)} on ${esc(ln.issuedAt)}</div></div>${ln.status === 'Issued' ? `<button data-return-loan="${ln.id}" class="px-2.5 py-1 bg-teal-50 text-teal-700 font-medium rounded-lg">Mark Returned</button>` : `<span class="px-2 py-0.5 bg-slate-100 text-slate-600 rounded">Returned</span>`}</div>`).join('') || '<div class="py-6 text-center text-slate-400">No loans recorded.</div>'}</div>
+          <div class="divide-y divide-slate-100 text-xs">${proj.loans.map(ln => `<div class="py-3 flex items-center justify-between gap-3"><div><div class="font-medium text-slate-900">${esc(ln.itemName)} <span class="font-mono text-slate-400">(${esc(ln.itemSku)} ×${ln.qty})</span></div><div class="text-slate-500">Issued to: ${esc(ln.borrower)} on ${esc(ln.issuedAt)}</div></div><div class="flex items-center gap-1.5 shrink-0">${ln.status === 'Issued' ? `<button data-return-loan="${ln.id}" class="px-2.5 py-1 bg-teal-50 text-teal-700 font-medium rounded-lg">Mark Returned</button>` : `<span class="px-2 py-0.5 bg-slate-100 text-slate-600 rounded">Returned</span>`}<button type="button" data-del-loan="${esc(ln.id)}" class="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-600 font-medium rounded-lg">Delete</button></div></div>`).join('') || '<div class="py-6 text-center text-slate-400">No loans recorded.</div>'}</div>
         </div>
       `}
     </div>
@@ -3514,8 +3547,9 @@ function renderStoreAdmin() {
                 <div class="text-sm font-semibold text-slate-900">${esc(qt.org)} <span class="font-normal text-xs text-slate-500">· ${esc(qt.contact)} · ${qt.schoolsCount} school(s)</span></div>
                 <div class="text-slate-600">${esc(qt.summary)}</div>
               </div>
-              <div class="shrink-0">
-                ${qt.convertedProjectId ? `<span class="text-teal-700 font-medium">✓ Converted to Project</span>` : `<button data-convert-quote="${esc(qt.id)}" class="px-3 py-1.5 font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg whitespace-nowrap">Convert to Project</button>`}
+              <div class="shrink-0 flex flex-wrap items-center gap-2">
+                ${qt.convertedProjectId ? `<span class="text-teal-700 font-medium">✓ Converted</span>` : `<button data-convert-quote="${esc(qt.id)}" class="px-3 py-1.5 font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg whitespace-nowrap">Convert to Project</button>`}
+                <button type="button" data-quote-delete="${esc(qt.id)}" class="px-2.5 py-1.5 font-medium bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg whitespace-nowrap">Delete</button>
               </div>
             </div>
           `).join('')}
@@ -3533,10 +3567,10 @@ function renderStoreAdmin() {
                 <div class="text-sm font-semibold text-slate-900">${esc(o.customer)} <span class="font-normal text-xs text-slate-500">· ${esc(o.contact || o.phone || '')}</span></div>
                 <div class="text-xs text-slate-600">${(o.items || []).map(it => `${esc(it.name)} ×${it.qty}`).join(', ')} · <b>${formatINR(o.total)}</b></div>
               </div>
-              <div class="flex gap-2">
+              <div class="flex flex-wrap gap-2 shrink-0">
                 ${(o.status === 'Pending' || o.status === 'Pending Review') ? `<button data-order-step="${esc(o.id)}:Confirmed" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 text-white rounded-lg">Confirm Order</button>` : ''}
                 ${o.status === 'Confirmed' ? `<button data-order-step="${esc(o.id)}:Dispatched" class="px-3 py-1.5 text-xs font-medium bg-teal-600 text-white rounded-lg">Dispatch & Deduct Stock</button>` : ''}
-                ${o.status === 'Dispatched' ? `<span class="text-xs text-teal-700 font-medium">✓ Deducted in Ledger</span>` : ''}
+                ${o.status === 'Dispatched' ? `<span class="text-xs text-teal-700 font-medium">✓ Deducted in Ledger</span>` : `<button type="button" data-order-delete="${esc(o.id)}" class="px-2.5 py-1.5 text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg">Delete</button>`}
               </div>
             </div>
           `).join('')}
@@ -4049,6 +4083,21 @@ function bindViewEvents() {
   document.getElementById('safetyStockBtn')?.addEventListener('click', openSafetyStockModal);
   document.querySelectorAll('[data-label-fmt]').forEach(b => b.addEventListener('click', () => { state.labelFormat = b.dataset.labelFmt; render(); }));
   document.getElementById('addStorageUnitBtn')?.addEventListener('click', openAddStorageUnitModal);
+  document.querySelectorAll('[data-del-unit]').forEach(btn => btn.addEventListener('click', async e => {
+    e.stopPropagation();
+    if (!requireAdminIfConnected()) return;
+    const uId = btn.dataset.delUnit;
+    const units = JSON.parse(JSON.stringify(getStorageUnits()));
+    if (units.length <= 1) { showToast('Keep at least one storage unit', 'amber'); return; }
+    const assigned = state.inventory.filter(it => locMatchesFilter(it.location || '', uId)).length;
+    const warn = assigned > 0 ? `\n\n${assigned} item(s) still reference "${uId}" — they will move to Legacy / Unassigned until reassigned.` : '';
+    if (!confirm(`Remove storage unit "${uId}" from the map?${warn}`)) return;
+    try {
+      await saveStorageLayout({ units: units.filter(u => u.id !== uId) });
+      showToast(`Removed storage unit ${uId}`, 'teal');
+      render();
+    } catch (err) { showToast(err?.message || 'Failed to remove storage unit', 'rose'); }
+  }));
   document.querySelectorAll('[data-open-slot]').forEach(btn => btn.addEventListener('click', () => {
     const [uId, sc] = String(btn.dataset.openSlot || '').split('::');
     if (uId && sc) openStorageSlotModal(uId, sc);
@@ -4105,6 +4154,26 @@ function bindViewEvents() {
     po.status = 'Completed';
     showToast(`Prep ${po.id} completed — finished stock added to Ledger`, 'teal');
     render();
+  }));
+  document.querySelectorAll('[data-pr-delete]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const id = b.dataset.prDelete;
+    if (!confirm(`Delete purchase request "${id}"?`)) return;
+    try {
+      if (EL_API.connected) await EL_API.req(`/api/purchase-requests/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      state.purchaseRequests = state.purchaseRequests.filter(x => x.id !== id);
+      showToast(`Deleted PR ${id}`, 'teal'); render();
+    } catch (err) { showToast(err?.message || 'Failed to delete PR', 'rose'); }
+  }));
+  document.querySelectorAll('[data-prep-delete]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const id = b.dataset.prepDelete;
+    if (!confirm(`Delete prep order "${id}"?`)) return;
+    try {
+      if (EL_API.connected) await EL_API.req(`/api/prep-orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      state.prepOrders = state.prepOrders.filter(x => x.id !== id);
+      showToast(`Deleted prep order ${id}`, 'teal'); render();
+    } catch (err) { showToast(err?.message || 'Failed to delete prep order', 'rose'); }
   }));
   document.getElementById('newPrBtn')?.addEventListener('click', () => {
     if (!requireAdminIfConnected()) return;
@@ -5066,6 +5135,17 @@ function bindViewEvents() {
     const sn = state.serialNumbers.find(s => s.serial === btn.dataset.printSerial);
     if (sn) openLabelModal(sn.serial, sn.itemName, `Serial · ${sn.assignedTo}`);
   }));
+  document.querySelectorAll('[data-serial-delete]').forEach(btn => btn.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const sid = btn.dataset.serialDelete;
+    const code = btn.dataset.serialCode || sid;
+    if (!confirm(`Delete serial number "${code}"?`)) return;
+    try {
+      if (EL_API.connected) await EL_API.req(`/api/serials/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+      state.serialNumbers = state.serialNumbers.filter(x => String(x.id ?? x.serial) !== sid && x.serial !== code);
+      showToast(`Deleted serial ${code}`, 'teal'); render();
+    } catch (err) { showToast(err?.message || 'Failed to delete serial', 'rose'); }
+  }));
 
   // Serials tab events
   document.getElementById('genSerialBtn')?.addEventListener('click', () => {
@@ -5449,6 +5529,52 @@ function bindViewEvents() {
       catch (err) { act.materials.pop(); showToast(err?.message || 'Failed to add material', 'rose'); }
     };
   }));
+  document.querySelectorAll('[data-del-sub]').forEach(btn => btn.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const kit = state.kits.find(k => k.id === state.kitSelectedId);
+    const subId = btn.dataset.delSub;
+    const sub = kit?.subjects?.find(s => s.id === subId);
+    if (!kit || !sub || !confirm(`Delete subject "${sub.name}" and all its grades/activities?`)) return;
+    const prev = JSON.parse(JSON.stringify(kit.subjects));
+    kit.subjects = kit.subjects.filter(s => s.id !== subId);
+    try { await EL_API.syncKit(kit); showToast(`Deleted subject ${sub.name}`, 'teal'); render(); }
+    catch (err) { kit.subjects = prev; showToast(err?.message || 'Failed to delete subject', 'rose'); }
+  }));
+  document.querySelectorAll('[data-del-grade]').forEach(btn => btn.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const [subId, gId] = btn.dataset.delGrade.split(':');
+    const kit = state.kits.find(k => k.id === state.kitSelectedId);
+    const sub = kit?.subjects?.find(s => s.id === subId);
+    const g = sub?.grades?.find(x => x.id === gId);
+    if (!kit || !sub || !g || !confirm(`Delete "${g.name}" from ${sub.name}?`)) return;
+    const prev = JSON.parse(JSON.stringify(sub.grades));
+    sub.grades = sub.grades.filter(x => x.id !== gId);
+    try { await EL_API.syncKit(kit); showToast(`Deleted ${g.name}`, 'teal'); render(); }
+    catch (err) { sub.grades = prev; showToast(err?.message || 'Failed to delete grade', 'rose'); }
+  }));
+  document.querySelectorAll('[data-del-act]').forEach(btn => btn.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const [subId, gId, actId] = btn.dataset.delAct.split(':');
+    const kit = state.kits.find(k => k.id === state.kitSelectedId);
+    const g = kit?.subjects?.find(s => s.id === subId)?.grades?.find(x => x.id === gId);
+    const act = g?.activities?.find(a => a.id === actId);
+    if (!kit || !g || !act || !confirm(`Delete activity "${act.code} ${act.name}"?`)) return;
+    const prev = JSON.parse(JSON.stringify(g.activities));
+    g.activities = g.activities.filter(a => a.id !== actId);
+    try { await EL_API.syncKit(kit); showToast(`Deleted activity ${act.code}`, 'teal'); render(); }
+    catch (err) { g.activities = prev; showToast(err?.message || 'Failed to delete activity', 'rose'); }
+  }));
+  document.querySelectorAll('[data-del-mat]').forEach(btn => btn.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const [subId, gId, actId, mi] = btn.dataset.delMat.split(':');
+    const kit = state.kits.find(k => k.id === state.kitSelectedId);
+    const act = kit?.subjects?.find(s => s.id === subId)?.grades?.find(x => x.id === gId)?.activities?.find(a => a.id === actId);
+    if (!kit || !act || !act.materials?.[Number(mi)]) return;
+    const prev = JSON.parse(JSON.stringify(act.materials));
+    act.materials.splice(Number(mi), 1);
+    try { await EL_API.syncKit(kit); render(); }
+    catch (err) { act.materials = prev; showToast(err?.message || 'Failed to remove material', 'rose'); }
+  }));
 
   // Project events
   async function persistProj(p) {
@@ -5457,6 +5583,79 @@ function bindViewEvents() {
     catch (err) { showToast(err?.message || 'Failed to save project', 'rose'); return false; }
   }
   document.getElementById('projectSelector')?.addEventListener('change', e => { state.projSelectedId = e.target.value; render(); });
+  document.getElementById('editProjBtn')?.addEventListener('click', () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
+    openModal(`
+      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Edit Project — ${esc(p.code)}</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+      <form id="epForm" class="p-4 sm:p-5 space-y-3 text-xs flex-1 min-h-0 overflow-y-auto">
+        <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Project Name *</label><input name="name" required value="${esc(p.name)}" class="w-full px-3 py-2 border border-slate-200 rounded-lg" /></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Project Type</label><select name="projectType" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">${Object.entries(PROJECT_TYPE_META).map(([k,m]) => `<option value="${k}" ${getProjectType(p)===k?'selected':''}>${esc(m.label)}</option>`).join('')}</select></div>
+          <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Client / Org</label><input name="client" value="${esc(p.client || '')}" class="w-full px-3 py-2 border border-slate-200 rounded-lg" /></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Target Date</label><input name="targetDate" type="date" value="${esc(p.targetDate || '')}" class="w-full px-3 py-2 border border-slate-200 rounded-lg" /></div>
+          <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Budget (₹)</label><input name="budget" type="number" min="0" value="${Number(p.budgetINR || 0)}" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" /></div>
+          <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Revenue (₹)</label><input name="revenue" type="number" min="0" value="${Number(p.revenueINR || 0)}" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" /></div>
+        </div>
+        <div class="flex justify-end gap-2 pt-1"><button type="button" id="mCancel" class="px-3 py-2 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-2 bg-indigo-600 text-white rounded-lg font-medium">Save Changes</button></div>
+      </form>
+    `, 'max-w-lg');
+    document.getElementById('mClose').onclick = closeModal; document.getElementById('mCancel').onclick = closeModal;
+    document.getElementById('epForm').onsubmit = async e => {
+      e.preventDefault(); if (!requireAdminIfConnected()) return;
+      const fd = new FormData(e.target);
+      p.name = fd.get('name').toString().trim();
+      p.projectType = fd.get('projectType').toString();
+      p.client = p.projectType === 'internal' ? 'Internal' : (fd.get('client').toString().trim() || 'Internal');
+      p.targetDate = fd.get('targetDate').toString();
+      p.budgetINR = Number(fd.get('budget')) || 0;
+      p.revenueINR = p.projectType === 'internal' ? 0 : (Number(fd.get('revenue')) || 0);
+      if (await persistProj(p)) { closeModal(); showToast(`Updated ${p.code}`, 'teal'); render(); }
+    };
+  });
+  document.querySelectorAll('[data-del-school]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId);
+    const sid = b.dataset.delSchool;
+    const sch = p?.schools?.find(s => s.id === sid);
+    if (!p || !sch || !confirm(`Remove school "${sch.name}" from ${p.code}?`)) return;
+    p.schools = p.schools.filter(s => s.id !== sid);
+    if (await persistProj(p)) { showToast(`Removed ${sch.name}`, 'teal'); render(); }
+  }));
+  document.querySelectorAll('[data-del-expense]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
+    const id = b.dataset.delExpense;
+    if (!confirm('Delete this expense?')) return;
+    p.expenses = (p.expenses || []).filter(ex => ex.id !== id);
+    if (await persistProj(p)) { showToast('Expense deleted', 'teal'); render(); }
+  }));
+  document.querySelectorAll('[data-del-survey]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
+    const idx = Number(b.dataset.delSurvey);
+    if (!confirm('Delete this site survey version?')) return;
+    p.surveys.splice(idx, 1);
+    if (await persistProj(p)) { showToast('Survey deleted', 'teal'); render(); }
+  }));
+  document.querySelectorAll('[data-del-task]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
+    const tid = b.dataset.delTask;
+    if (!confirm('Delete this task?')) return;
+    p.tasks = (p.tasks || []).filter(t => t.id !== tid);
+    if (await persistProj(p)) { showToast('Task deleted', 'teal'); render(); }
+  }));
+  document.querySelectorAll('[data-del-loan]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
+    const id = b.dataset.delLoan;
+    if (!confirm('Delete this loan record?')) return;
+    p.loans = (p.loans || []).filter(l => l.id !== id);
+    if (await persistProj(p)) { showToast('Loan record deleted', 'teal'); render(); }
+  }));
   document.getElementById('deleteProjBtn')?.addEventListener('click', async () => {
     if (!requireAdminIfConnected()) return;
     const p = state.projects.find(x => x.id === state.projSelectedId); if (!p) return;
@@ -5732,6 +5931,26 @@ function bindViewEvents() {
   // Storefront Admin & Customer
   document.querySelectorAll('[data-sa-sub]').forEach(b => b.addEventListener('click', () => { state.storeAdminSubTab = b.dataset.saSub; render(); }));
   document.getElementById('openCustomerStoreShortcut')?.addEventListener('click', () => { state.mode = 'store'; render(); });
+  document.querySelectorAll('[data-quote-delete]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const id = b.dataset.quoteDelete;
+    if (!confirm(`Delete bulk quote "${id}"?`)) return;
+    try {
+      if (EL_API.connected) await EL_API.req(`/api/store/quotes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      state.institutionalQuotes = state.institutionalQuotes.filter(q => q.id !== id);
+      showToast(`Deleted quote ${id}`, 'teal'); render();
+    } catch (err) { showToast(err?.message || 'Failed to delete quote', 'rose'); }
+  }));
+  document.querySelectorAll('[data-order-delete]').forEach(b => b.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const id = b.dataset.orderDelete;
+    if (!confirm(`Delete order "${id}"?`)) return;
+    try {
+      if (EL_API.connected) await EL_API.req(`/api/store/orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      state.storeOrders = state.storeOrders.filter(o => o.id !== id);
+      showToast(`Deleted order ${id}`, 'teal'); render();
+    } catch (err) { showToast(err?.message || 'Failed to delete order', 'rose'); }
+  }));
   document.querySelectorAll('[data-order-step]').forEach(b => b.addEventListener('click', async () => {
     if (!requireAdminIfConnected()) return;
     const [oid, st] = b.dataset.orderStep.split(':');

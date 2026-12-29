@@ -696,6 +696,16 @@ app.post('/api/purchase-requests/:id/receive', staffGuard, async (req, res) => {
   }
 });
 
+app.delete('/api/purchase-requests/:id', staffGuard, async (req, res) => {
+  const { rows } = await pool.query('SELECT status FROM purchase_requests WHERE id = $1', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Purchase request not found.' });
+  if (rows[0].status === 'Received') {
+    return res.status(409).json({ error: 'Cannot delete a received purchase request — goods are already in Stock Ledger.' });
+  }
+  await pool.query('DELETE FROM purchase_requests WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+});
+
 app.post('/api/prep-orders', staffGuard, async (req, res) => {
   const b = req.body || {};
   if (!b.process || !b.inputSku || !b.outputSku) return res.status(400).json({ error: 'Process, input SKU, and output SKU are required.' });
@@ -751,6 +761,16 @@ app.post('/api/prep-orders/:id/complete', staffGuard, async (req, res) => {
   }
 });
 
+app.delete('/api/prep-orders/:id', staffGuard, async (req, res) => {
+  const { rows } = await pool.query('SELECT status FROM prep_orders WHERE id = $1', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Prep order not found.' });
+  if (rows[0].status === 'Completed') {
+    return res.status(409).json({ error: 'Cannot delete a completed prep order — stock conversion is already in Stock Ledger.' });
+  }
+  await pool.query('DELETE FROM prep_orders WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+});
+
 // Local disk image upload (PNG/JPEG/WebP data URL -> /uploads/<uuid>.<ext>)
 app.post('/api/uploads/image', staffGuard, async (req, res) => {
   const { dataUrl } = req.body || {};
@@ -797,6 +817,15 @@ app.patch('/api/serials/:id', staffGuard, async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: 'Serial not found.' });
   res.json(rows[0]);
+});
+
+app.delete('/api/serials/:id', staffGuard, async (req, res) => {
+  const r = await pool.query(
+    'DELETE FROM serial_numbers WHERE serial_code = $1 OR CAST(id AS TEXT) = $1',
+    [req.params.id]
+  );
+  if (!r.rowCount) return res.status(404).json({ error: 'Serial number not found.' });
+  res.json({ ok: true });
 });
 
 // ==================== KITS & PROJECTS ====================
@@ -1179,6 +1208,16 @@ app.post('/api/store/orders/:id/status', staffGuard, async (req, res) => {
   }
 });
 
+app.delete('/api/store/orders/:id', staffGuard, async (req, res) => {
+  const { rows } = await pool.query('SELECT status, stock_deducted FROM store_orders WHERE id = $1', [req.params.id]);
+  if (!rows.length) return res.status(404).json({ error: 'Order not found.' });
+  if (rows[0].stock_deducted || rows[0].status === 'Dispatched') {
+    return res.status(409).json({ error: 'Cannot delete a dispatched order — stock has already been deducted.' });
+  }
+  await pool.query('DELETE FROM store_orders WHERE id = $1', [req.params.id]);
+  res.json({ ok: true });
+});
+
 // ==================== INSTITUTIONAL BULK QUOTES ====================
 function mapQuoteRow(r: Record<string, unknown>) {
   return {
@@ -1229,6 +1268,12 @@ app.post('/api/store/quotes/:id/convert', staffGuard, async (req, res) => {
   );
   if (!rows.length) return res.status(404).json({ error: 'Quote not found.' });
   res.json(mapQuoteRow(rows[0]));
+});
+
+app.delete('/api/store/quotes/:id', staffGuard, async (req, res) => {
+  const r = await pool.query('DELETE FROM institutional_quotes WHERE id = $1', [req.params.id]);
+  if (!r.rowCount) return res.status(404).json({ error: 'Quote not found.' });
+  res.json({ ok: true });
 });
 
 // ==================== USER MANAGEMENT (ADMIN ONLY) ====================
