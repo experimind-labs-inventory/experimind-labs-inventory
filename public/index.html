@@ -167,6 +167,156 @@ const SOURCING_CHANNELS = [
 const UPI_VPA = 'experimindlabs@upi';
 let activeCameraStream = null;
 
+// ==================== REAL-WORLD STORAGE LAYOUT (MATCHING LAB RACKS & CUBBIES) ====================
+const DEFAULT_STORAGE_LAYOUT = {
+  units: [
+    { id: 'M1', name: 'Metal Rack 1 (Left Bay)', kind: 'metal_rack', rows: 5, cols: 1, hasTop: true, slotLabels: { TOP: 'Large Cartons', S5: 'Cardboard / Flat', S4: 'Blue Boxes', S3: 'Tools / Parts', S2: 'Clear Tub', S1: 'Bottles / Base' } },
+    { id: 'M2', name: 'Metal Rack 2 (Middle Bay)', kind: 'metal_rack', rows: 5, cols: 1, hasTop: true, slotLabels: { TOP: 'LEGENDS Boxes', S5: 'White Boxes', S4: 'Annapurna / Cartons', S3: 'Carton / Packs', S2: 'Assorted Stock', S1: 'Chemical Bottles' } },
+    { id: 'M3', name: 'Metal Rack 3 (Right Bay)', kind: 'metal_rack', rows: 5, cols: 1, hasTop: true, slotLabels: { TOP: 'Red Crates', S5: 'Cartons', S4: 'Clear Containers', S3: 'Medium Carton', S2: 'Mixed Bins', S1: 'Bottles / Bulk' } },
+    {
+      id: 'W1', name: 'Wooden Cubby Cabinet (6×4)', kind: 'cubby', rows: 4, cols: 6, hasTop: true,
+      slotLabels: {
+        TOP: 'ANUBHAV Box 1–2 · Blue Kits',
+        R1C1: 'PCB / Motors', R1C6: 'Geomagic',
+        R2C1: 'Components / JST', R2C3: 'Electronics', R2C6: 'Activity',
+        R3C1: 'Work In Progress', R3C3: 'Electronics Bins', R3C4: 'ANUBHAV',
+        R4C1: 'KIT', R4C2: 'MDP', R4C4: 'Motor X'
+      }
+    },
+    { id: 'CAB-1', name: '2-Door Wall Cabinet', kind: 'cabinet', rows: 1, cols: 1, hasTop: false, slotLabels: { MAIN: 'Closed Cabinet (Right of W1)' } }
+  ]
+};
+function cloneDefaultStorageLayout() {
+  return JSON.parse(JSON.stringify(DEFAULT_STORAGE_LAYOUT));
+}
+function getStorageUnits() {
+  const units = state.storageLayout?.units;
+  return Array.isArray(units) && units.length ? units : DEFAULT_STORAGE_LAYOUT.units;
+}
+function getUnitSlots(unit) {
+  const slots = [];
+  if (unit.hasTop) slots.push('TOP');
+  if (unit.kind === 'metal_rack') {
+    for (let r = unit.rows; r >= 1; r--) slots.push(`S${r}`);
+  } else if (unit.kind === 'cubby') {
+    for (let r = 1; r <= unit.rows; r++) {
+      for (let c = 1; c <= unit.cols; c++) slots.push(`R${r}C${c}`);
+    }
+  } else {
+    slots.push('MAIN');
+  }
+  return slots;
+}
+function locMatchesFilter(locStr, filterStr) {
+  const loc = String(locStr || 'Main Store').trim();
+  const f = String(filterStr || '').trim();
+  if (!f || f === 'All') return true;
+  return loc === f || loc.startsWith(f + ' · ');
+}
+function getSlotFullCode(unitId, slotCode) {
+  return slotCode === 'MAIN' ? unitId : `${unitId} · ${slotCode}`;
+}
+function buildLocationPickerHtml(currentLoc, idPrefix, inputName = 'location') {
+  const units = getStorageUnits();
+  const raw = String(currentLoc || '').trim();
+  const parts = raw ? raw.split('·').map(s => s.trim()).filter(Boolean) : [];
+  const matchedUnit = parts.length ? units.find(u => u.id.toUpperCase() === parts[0].toUpperCase()) : null;
+  let selUnit = matchedUnit ? matchedUnit.id : (raw ? '__custom__' : units[0]?.id || '__custom__');
+  let selSlot = '';
+  let boxVal = '';
+  if (matchedUnit) {
+    const validSlots = getUnitSlots(matchedUnit);
+    if (matchedUnit.kind === 'cabinet') {
+      selSlot = 'MAIN';
+      boxVal = parts.slice(1).join(' · ');
+    } else if (parts[1] && validSlots.includes(parts[1].toUpperCase())) {
+      selSlot = parts[1].toUpperCase();
+      boxVal = parts.slice(2).join(' · ');
+    } else {
+      selSlot = validSlots[0] || '';
+      boxVal = parts.slice(1).join(' · ');
+    }
+  }
+  const initialLocation = matchedUnit
+    ? [selUnit, selSlot && selSlot !== 'MAIN' ? selSlot : '', boxVal].filter(Boolean).join(' · ')
+    : raw;
+  const slotOptionsHtml = (uId, chosen) => {
+    const u = units.find(x => x.id === uId);
+    if (!u) return '';
+    return getUnitSlots(u).map(sc => {
+      const hint = u.slotLabels?.[sc] ? ` — ${u.slotLabels[sc]}` : '';
+      return `<option value="${esc(sc)}" ${chosen === sc ? 'selected' : ''}>${esc(sc === 'MAIN' ? 'Inside Cabinet' : sc)}${esc(hint)}</option>`;
+    }).join('');
+  };
+  return `
+    <div id="${idPrefix}Wrap" class="space-y-2">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+        <div>
+          <select id="${idPrefix}Unit" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white text-xs">
+            ${units.map(u => `<option value="${esc(u.id)}" ${selUnit === u.id ? 'selected' : ''}>${esc(u.id)} — ${esc(u.name.split('(')[0].trim())}</option>`).join('')}
+            <option value="__custom__" ${selUnit === '__custom__' ? 'selected' : ''}>Custom / Legacy text…</option>
+          </select>
+        </div>
+        <div id="${idPrefix}SlotWrap" class="${selUnit === '__custom__' ? 'hidden' : ''}">
+          <select id="${idPrefix}Slot" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white text-xs">
+            ${matchedUnit ? slotOptionsHtml(selUnit, selSlot) : (selUnit !== '__custom__' ? slotOptionsHtml(selUnit, '') : '')}
+          </select>
+        </div>
+        <div id="${idPrefix}BoxWrap" class="${selUnit === '__custom__' ? 'hidden' : ''}">
+          <input id="${idPrefix}Box" type="text" value="${esc(boxVal)}" placeholder="Box / Bin (optional)" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white text-xs" />
+        </div>
+        <div id="${idPrefix}CustomWrap" class="sm:col-span-2 ${selUnit === '__custom__' ? '' : 'hidden'}">
+          <input id="${idPrefix}Custom" type="text" value="${esc(selUnit === '__custom__' ? raw : '')}" placeholder="e.g. Rack · Shelf 3 or Fablab" class="w-full px-2.5 py-2 border border-slate-200 rounded-lg bg-white text-xs" />
+        </div>
+      </div>
+      <input type="hidden" name="${esc(inputName)}" id="${idPrefix}Hidden" value="${esc(initialLocation)}" />
+      <div class="text-[10px] text-slate-500">Saved as: <span id="${idPrefix}Preview" class="font-mono font-semibold text-indigo-700">${esc(initialLocation || 'Main Store')}</span></div>
+    </div>
+  `;
+}
+function wireLocationPicker(idPrefix) {
+  const units = getStorageUnits();
+  const unitSel = document.getElementById(`${idPrefix}Unit`);
+  const slotSel = document.getElementById(`${idPrefix}Slot`);
+  const boxInp = document.getElementById(`${idPrefix}Box`);
+  const customInp = document.getElementById(`${idPrefix}Custom`);
+  const slotWrap = document.getElementById(`${idPrefix}SlotWrap`);
+  const boxWrap = document.getElementById(`${idPrefix}BoxWrap`);
+  const customWrap = document.getElementById(`${idPrefix}CustomWrap`);
+  const hidden = document.getElementById(`${idPrefix}Hidden`);
+  const preview = document.getElementById(`${idPrefix}Preview`);
+  if (!unitSel || !hidden) return;
+  const sync = () => {
+    let loc = '';
+    if (unitSel.value === '__custom__') {
+      loc = (customInp.value || '').trim();
+    } else {
+      const sc = slotSel.value && slotSel.value !== 'MAIN' ? slotSel.value : '';
+      const bx = (boxInp.value || '').trim();
+      loc = [unitSel.value, sc, bx].filter(Boolean).join(' · ');
+    }
+    hidden.value = loc;
+    if (preview) preview.textContent = loc || 'Main Store';
+  };
+  unitSel.onchange = () => {
+    const isCustom = unitSel.value === '__custom__';
+    slotWrap.classList.toggle('hidden', isCustom);
+    boxWrap.classList.toggle('hidden', isCustom);
+    customWrap.classList.toggle('hidden', !isCustom);
+    if (!isCustom) {
+      const u = units.find(x => x.id === unitSel.value);
+      slotSel.innerHTML = u ? getUnitSlots(u).map(sc => {
+        const hint = u.slotLabels?.[sc] ? ` — ${u.slotLabels[sc]}` : '';
+        return `<option value="${esc(sc)}">${esc(sc === 'MAIN' ? 'Inside Cabinet' : sc)}${esc(hint)}</option>`;
+      }).join('') : '';
+    }
+    sync();
+  };
+  slotSel.onchange = sync;
+  boxInp.oninput = sync;
+  customInp.oninput = sync;
+}
+
 const state = {
   mode: 'ops',
   tab: 'overview',
@@ -178,6 +328,7 @@ const state = {
   invSort: 'sku-asc',
   invStatus: 'All',
   invPage: 1,
+  storageLayout: cloneDefaultStorageLayout(),
   labelFormat: 'qr', // 'qr' | '1d' | 'both'
   labelConfig: { size: 'M', showName: true, showSku: true, showLocation: true, showCategory: false, showPrice: false, customText: '' },
   accountSubTab: 'profile', // 'profile' | 'warehouse' | 'security' | 'team'
@@ -1803,14 +1954,20 @@ function renderOverview() {
 // ==================== 2. INVENTORY MANAGEMENT (GRID + TABLE + BARCODE + SERIALS + IMPORT) ====================
 function renderInventory() {
   const categories = ['All', ...Array.from(new Set(state.inventory.map(i => i.category))).sort()];
-  const locations = ['All', ...Array.from(new Set(state.inventory.map(i => (i.location || 'Main Store').split('·')[0].trim()))).sort()];
+  const canonicalIds = getStorageUnits().map(u => u.id);
+  const locSet = new Set([...canonicalIds, ...state.inventory.map(i => (i.location || 'Main Store').split('·')[0].trim()).filter(Boolean)]);
+  if (state.invLoc && state.invLoc !== 'All') locSet.add(state.invLoc);
+  const locations = ['All', ...Array.from(locSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))];
   const q = state.invSearch.trim().toLowerCase();
   const filtered = state.inventory.filter(i => {
     if (state.invCat !== 'All' && i.category !== state.invCat) return false;
-    if (state.invLoc !== 'All' && !(i.location || 'Main Store').startsWith(state.invLoc)) return false;
+    if (state.invLoc !== 'All' && !locMatchesFilter(i.location || 'Main Store', state.invLoc)) return false;
     if (state.invStatus === 'Verified' && !i.stockVerified) return false;
     if (state.invStatus === 'Pending' && i.stockVerified) return false;
     if (state.invStatus === 'Low' && !(i.stockVerified && getAvailable(i) <= i.minStock)) return false;
+    if (state.invStatus === 'Storefront' && !i.storefrontPublished) return false;
+    if (state.invStatus === 'Common' && !i.isCommon) return false;
+    if (state.invStatus === 'Serial' && !i.serialTracked) return false;
     if (q && !(i.name.toLowerCase().includes(q) || i.sku.toLowerCase().includes(q) || (i.location||'').toLowerCase().includes(q) || i.category.toLowerCase().includes(q) || (i.mpn||'').toLowerCase().includes(q))) return false;
     return true;
   }).sort((a, b) => {
@@ -1888,6 +2045,9 @@ function renderInventory() {
             <option value="Verified" ${state.invStatus==='Verified'?'selected':''}>Verified Stock</option>
             <option value="Pending" ${state.invStatus==='Pending'?'selected':''}>Pending Stocktake</option>
             <option value="Low" ${state.invStatus==='Low'?'selected':''}>Low Stock</option>
+            <option value="Storefront" ${state.invStatus==='Storefront'?'selected':''}>Storefront Visible</option>
+            <option value="Common" ${state.invStatus==='Common'?'selected':''}>Common / Shared</option>
+            <option value="Serial" ${state.invStatus==='Serial'?'selected':''}>Serial Tracked</option>
           </select>
           <div class="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 self-start lg:self-auto shrink-0">
             <button id="viewGridBtn" type="button" class="px-2.5 py-1.5 text-xs rounded-md flex items-center gap-1 ${state.invViewMode==='grid'?'bg-white text-slate-900 shadow-sm font-medium':'text-slate-500'}"><i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Grid</button>
@@ -2035,52 +2195,392 @@ function renderInventory() {
 
 
 function renderRackMapTab() {
-  const groups = {};
+  const units = getStorageUnits();
+  const unitIdSet = new Set(units.map(u => u.id.toUpperCase()));
+  const slotStats = {};
+  const legacyGroups = {};
+  let mappedCount = 0;
+
   state.inventory.forEach(it => {
-    const rack = (it.location || 'Unassigned').split('·')[0].trim() || 'Unassigned';
-    if (!groups[rack]) groups[rack] = { rack, total: 0, verified: 0, low: 0, sample: [] };
-    groups[rack].total++;
-    if (it.stockVerified) {
-      groups[rack].verified++;
-      if (getAvailable(it) <= it.minStock) groups[rack].low++;
+    const raw = String(it.location || 'Main Store').trim();
+    const parts = raw ? raw.split('·').map(s => s.trim()).filter(Boolean) : [];
+    const u = parts.length ? units.find(x => x.id.toUpperCase() === parts[0].toUpperCase()) : null;
+    if (u) {
+      mappedCount++;
+      const validSlots = getUnitSlots(u);
+      const sc = u.kind === 'cabinet' ? 'MAIN' : (parts[1] && validSlots.includes(parts[1].toUpperCase()) ? parts[1].toUpperCase() : validSlots[0]);
+      const key = `${u.id}::${sc}`;
+      if (!slotStats[key]) slotStats[key] = { items: [], low: 0, verified: 0 };
+      slotStats[key].items.push(it);
+      if (it.stockVerified) {
+        slotStats[key].verified++;
+        if (getAvailable(it) <= it.minStock) slotStats[key].low++;
+      }
+    } else {
+      const grp = parts[0] || 'Unassigned';
+      if (!legacyGroups[grp]) legacyGroups[grp] = { rack: grp, total: 0, verified: 0, low: 0, sample: [] };
+      legacyGroups[grp].total++;
+      if (it.stockVerified) {
+        legacyGroups[grp].verified++;
+        if (getAvailable(it) <= it.minStock) legacyGroups[grp].low++;
+      }
+      if (legacyGroups[grp].sample.length < 4) legacyGroups[grp].sample.push(it);
     }
-    if (groups[rack].sample.length < 4) groups[rack].sample.push(it);
   });
-  const list = Object.values(groups).sort((a, b) => a.rack.localeCompare(b.rack, undefined, { numeric: true }));
-  return `
-    <div class="space-y-4">
-      <div class="flex items-center justify-between">
-        <div>
-          <h2 class="text-sm font-semibold text-slate-900">Visual Rack &amp; Shelf Map (Single Warehouse)</h2>
-          <p class="text-xs text-slate-500">Click any rack or bay card to jump straight to its items in the catalog.</p>
+
+  const metalRacks = units.filter(u => u.kind === 'metal_rack');
+  const cubbies = units.filter(u => u.kind === 'cubby');
+  const cabinets = units.filter(u => u.kind === 'cabinet');
+  const legacyList = Object.values(legacyGroups).sort((a, b) => a.rack.localeCompare(b.rack, undefined, { numeric: true }));
+
+  const slotTone = (st) => {
+    if (!st || !st.items.length) return 'bg-slate-50/70 border-slate-200 hover:border-indigo-400 text-slate-600';
+    if (st.low > 0) return 'bg-rose-50 border-rose-300 hover:border-rose-500 text-rose-900';
+    return 'bg-indigo-50/70 border-indigo-200 hover:border-indigo-500 text-indigo-950';
+  };
+
+  const renderMetalBay = (u) => {
+    const slots = getUnitSlots(u);
+    const totalInUnit = slots.reduce((sum, sc) => sum + (slotStats[`${u.id}::${sc}`]?.items.length || 0), 0);
+    return `
+      <div class="bg-slate-800 rounded-xl p-2.5 shadow-xs space-y-1.5 border border-slate-700 min-w-0">
+        <div class="flex items-center justify-between px-1 pb-1">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-white font-mono">${esc(u.id)}</div>
+            <div class="text-[10px] text-slate-300 truncate">${esc(u.name)}</div>
+          </div>
+          <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-700 text-slate-200 shrink-0">${totalInUnit} SKUs</span>
         </div>
-        <span class="text-xs font-mono text-slate-500">${list.length} physical zones</span>
-      </div>
-      ${list.length === 0 ? `<div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500">No physical storage zones available yet. Sign in as Operations Admin or add inventory items with rack locations.</div>` : `
-      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        ${list.map(g => {
-          const rackLabel = /^\d+$/.test(g.rack) ? `Rack ${g.rack}` : g.rack;
-          const extra = Math.max(0, g.total - g.sample.length);
-          return `
-          <div data-jump-rack="${esc(g.rack)}" class="bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-sm transition p-4 cursor-pointer space-y-3">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-2 min-w-0">
-                <div class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0"><i data-lucide="map-pin" class="w-4 h-4"></i></div>
+        <div class="space-y-1.5">
+          ${slots.map(sc => {
+            const st = slotStats[`${u.id}::${sc}`];
+            const cnt = st?.items.length || 0;
+            const lbl = u.slotLabels?.[sc] || '';
+            const isTop = sc === 'TOP';
+            return `
+              <button type="button" data-open-slot="${esc(u.id)}::${esc(sc)}" class="w-full text-left rounded-lg border px-2.5 py-2 transition flex items-center justify-between gap-2 ${isTop ? 'border-dashed ' : ''}${slotTone(st)}">
                 <div class="min-w-0">
-                  <div class="text-sm font-semibold text-slate-900 truncate">${esc(rackLabel)}</div>
-                  <div class="text-[11px] text-slate-500">${g.total} SKUs · ${g.verified} verified</div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="font-mono text-[11px] font-bold">${esc(sc)}</span>
+                    ${st?.low ? `<span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0"></span>` : ''}
+                  </div>
+                  <div class="text-[10px] text-slate-500 truncate">${esc(lbl || (cnt ? st.items[0].name : 'Empty — tap to assign'))}</div>
                 </div>
-              </div>
-              ${g.low > 0 ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-rose-50 text-rose-700 shrink-0">${g.low} low</span>` : g.verified === 0 ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-700 shrink-0">Pending</span>` : `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-teal-50 text-teal-700 shrink-0">OK</span>`}
+                <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded ${cnt ? 'bg-white border border-slate-200 text-slate-800' : 'text-slate-400'} shrink-0">${cnt}</span>
+              </button>`;
+          }).join('')}
+        </div>
+      </div>`;
+  };
+
+  const renderCubbyGrid = (u) => {
+    const topSt = slotStats[`${u.id}::TOP`];
+    const totalInUnit = getUnitSlots(u).reduce((sum, sc) => sum + (slotStats[`${u.id}::${sc}`]?.items.length || 0), 0);
+    return `
+      <div class="bg-amber-50/60 border-2 border-amber-200/80 rounded-xl p-3 space-y-2 min-w-0 overflow-hidden">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="text-xs font-bold text-amber-950 font-mono">${esc(u.id)} — ${esc(u.name)}</div>
+            <div class="text-[10px] text-amber-800/80">Click any cubby to view items, rename its zone label, quick-assign SKUs, or print a physical sticker.</div>
+          </div>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-900">${totalInUnit} SKUs</span>
+        </div>
+        <div class="overflow-x-auto pb-1">
+          <div class="min-w-[640px] space-y-2">
+            ${u.hasTop ? `
+              <button type="button" data-open-slot="${esc(u.id)}::TOP" class="w-full text-left rounded-lg border border-dashed px-3 py-2 transition flex items-center justify-between gap-2 ${slotTone(topSt)}">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-mono text-[11px] font-bold">TOP DECK</span>
+                  <span class="text-[11px] text-slate-600 truncate">${esc(u.slotLabels?.TOP || 'Above cubbies')}</span>
+                </div>
+                <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded ${topSt?.items.length ? 'bg-white border border-slate-200' : 'text-slate-400'}">${topSt?.items.length || 0}</span>
+              </button>` : ''}
+            <div class="grid gap-1.5" style="grid-template-columns: repeat(${u.cols}, minmax(0, 1fr));">
+              ${Array.from({ length: u.rows }, (_, ri) => Array.from({ length: u.cols }, (_, ci) => {
+                const sc = `R${ri + 1}C${ci + 1}`;
+                const st = slotStats[`${u.id}::${sc}`];
+                const cnt = st?.items.length || 0;
+                const lbl = u.slotLabels?.[sc] || '';
+                return `
+                  <button type="button" data-open-slot="${esc(u.id)}::${esc(sc)}" class="text-left rounded-lg border p-2 min-h-[72px] flex flex-col justify-between transition ${slotTone(st)}">
+                    <div class="flex items-center justify-between gap-1">
+                      <span class="font-mono text-[10px] font-bold text-slate-700">${sc}</span>
+                      <span class="font-mono text-[10px] font-semibold px-1 rounded ${cnt ? 'bg-white border border-slate-200 text-slate-800' : 'text-slate-400'}">${cnt}</span>
+                    </div>
+                    <div class="text-[10px] font-medium leading-tight line-clamp-2 ${lbl ? 'text-slate-800' : 'text-slate-400'}">${esc(lbl || (cnt ? st.items[0].name : 'Unlabeled'))}</div>
+                  </button>`;
+              }).join('')).join('')}
             </div>
-            <div class="flex flex-wrap gap-1.5">
-              ${g.sample.map(it => `<span class="px-2 py-0.5 text-[10px] rounded bg-slate-50 border border-slate-200 text-slate-600 truncate max-w-[140px]"><span class="font-mono text-indigo-600">${esc(it.sku)}</span> ${esc(it.name)}</span>`).join('')}
-              ${extra > 0 ? `<span class="px-2 py-0.5 text-[10px] font-medium rounded bg-indigo-50 text-indigo-700">+${extra} more</span>` : ''}
+          </div>
+        </div>
+      </div>`;
+  };
+
+  return `
+    <div class="space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900">Physical Storage Map (Lab Racks &amp; Cubby Wall)</h2>
+          <p class="text-xs text-slate-500">Matched to your 3 metal slotted-angle bays (<b>M1–M3</b>), 6×4 wooden cubby cabinet (<b>W1</b>), and wall cabinet (<b>CAB-1</b>). <b>${mappedCount}</b> mapped · <b>${state.inventory.length - mappedCount}</b> legacy/unassigned.</p>
+        </div>
+        <button id="addStorageUnitBtn" type="button" class="px-3 py-1.5 text-xs font-medium bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 shrink-0">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add Rack / Cabinet
+        </button>
+      </div>
+
+      ${metalRacks.length ? `
+        <div class="space-y-2">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Metal Slotted-Angle Racks (${metalRacks.length} bays · TOP + S5 → S1)</div>
+          <div class="grid md:grid-cols-3 gap-3">${metalRacks.map(renderMetalBay).join('')}</div>
+        </div>` : ''}
+
+      ${cubbies.length || cabinets.length ? `
+        <div class="space-y-2">
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Wooden Cubby Wall &amp; Closed Cabinets</div>
+          <div class="grid xl:grid-cols-4 gap-3 items-start">
+            <div class="xl:col-span-3 space-y-3">${cubbies.map(renderCubbyGrid).join('')}</div>
+            <div class="space-y-3">
+              ${cabinets.map(u => {
+                const st = slotStats[`${u.id}::MAIN`];
+                const cnt = st?.items.length || 0;
+                return `
+                  <button type="button" data-open-slot="${esc(u.id)}::MAIN" class="w-full text-left rounded-xl border-2 border-amber-200 bg-amber-50/50 hover:border-indigo-400 p-4 space-y-2 transition">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-mono text-xs font-bold text-amber-950">${esc(u.id)}</span>
+                      <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-amber-200 text-slate-700">${cnt} SKUs</span>
+                    </div>
+                    <div class="text-xs font-semibold text-slate-800">${esc(u.name)}</div>
+                    <div class="text-[10px] text-slate-500">${esc(u.slotLabels?.MAIN || 'Tap to view / assign items')}</div>
+                  </button>`;
+              }).join('')}
             </div>
-          </div>`;
-        }).join('')}
-      </div>`}
+          </div>
+        </div>` : ''}
+
+      ${legacyList.length ? `
+        <div class="space-y-2 pt-2 border-t border-slate-200">
+          <div>
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Legacy / Unassigned Locations (${state.inventory.length - mappedCount} SKUs)</div>
+            <p class="text-[11px] text-slate-500">Existing records from CSV import are preserved untouched. Click a zone to filter, or open any shelf/cubby above to quick-assign items.</p>
+          </div>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${legacyList.map(g => {
+              const rackLabel = /^\d+$/.test(g.rack) ? `Rack ${g.rack}` : g.rack;
+              const extra = Math.max(0, g.total - g.sample.length);
+              return `
+                <div data-jump-rack="${esc(g.rack)}" class="bg-white rounded-xl border border-slate-200 hover:border-indigo-300 hover:shadow-xs transition p-3.5 cursor-pointer space-y-2.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                      <div class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0"><i data-lucide="archive" class="w-3.5 h-3.5"></i></div>
+                      <div class="min-w-0">
+                        <div class="text-xs font-semibold text-slate-900 truncate">${esc(rackLabel)}</div>
+                        <div class="text-[10px] text-slate-500">${g.total} SKUs · ${g.verified} verified</div>
+                      </div>
+                    </div>
+                    <span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-700 shrink-0">Assign</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    ${g.sample.map(it => `<span class="px-1.5 py-0.5 text-[10px] rounded bg-slate-50 border border-slate-200 text-slate-600 truncate max-w-[130px]"><span class="font-mono text-indigo-600">${esc(it.sku)}</span> ${esc(it.name)}</span>`).join('')}
+                    ${extra > 0 ? `<span class="px-1.5 py-0.5 text-[10px] font-medium rounded bg-indigo-50 text-indigo-700">+${extra} more</span>` : ''}
+                  </div>
+                </div>`;
+            }).join('')}
+          </div>
+        </div>` : ''}
     </div>`;
+}
+
+async function saveStorageLayout(nextLayout) {
+  if (EL_API.connected) {
+    const res = await EL_API.req('/api/storage-layout', { method: 'PUT', body: { layout: nextLayout } });
+    state.storageLayout = res.layout || nextLayout;
+  } else {
+    state.storageLayout = nextLayout;
+  }
+}
+
+function openAddStorageUnitModal() {
+  if (!requireAdminIfConnected(openAddStorageUnitModal)) return;
+  openModal(`
+    <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
+      <h3 class="font-semibold text-sm text-slate-900">Add Storage Rack / Cabinet</h3>
+      <button id="mClose" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <form id="addUnitForm" class="p-5 space-y-3 text-xs">
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Short Code *</label>
+          <input name="id" required placeholder="e.g. M4 or W2" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono uppercase" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Type</label>
+          <select name="kind" id="auKind" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+            <option value="metal_rack">Metal Rack (Shelves)</option>
+            <option value="cubby">Cubby Grid (Rows × Cols)</option>
+            <option value="cabinet">Closed Cabinet</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Name *</label>
+        <input name="name" required placeholder="e.g. Metal Rack 4 (Back Wall)" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Rows / Shelves</label>
+          <input name="rows" type="number" min="1" max="10" value="5" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Cols (Cubby)</label>
+          <input name="cols" type="number" min="1" max="10" value="1" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+        </div>
+        <label class="flex items-end gap-2 pb-2 cursor-pointer">
+          <input type="checkbox" name="hasTop" checked class="rounded text-indigo-600" />
+          <span class="font-medium text-slate-700">Has Top Deck</span>
+        </label>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="mCancel" class="px-3.5 py-2 border border-slate-200 rounded-lg">Cancel</button>
+        <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">Add Unit</button>
+      </div>
+    </form>`, 'max-w-md');
+  document.getElementById('mClose').onclick = closeModal;
+  document.getElementById('mCancel').onclick = closeModal;
+  document.getElementById('addUnitForm').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const id = fd.get('id').toString().trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16);
+    const units = JSON.parse(JSON.stringify(getStorageUnits()));
+    if (!id || units.some(x => x.id === id)) { showToast(!id ? 'Code is required' : `Code ${id} already exists`, 'rose'); return; }
+    units.push({
+      id,
+      name: fd.get('name').toString().trim(),
+      kind: fd.get('kind').toString(),
+      rows: Math.max(1, Math.min(10, Number(fd.get('rows')) || 5)),
+      cols: Math.max(1, Math.min(10, Number(fd.get('cols')) || 1)),
+      hasTop: fd.get('hasTop') === 'on',
+      slotLabels: {}
+    });
+    try {
+      await saveStorageLayout({ units });
+      closeModal();
+      showToast(`Added storage unit ${id}`, 'teal');
+      render();
+    } catch (err) {
+      showToast(err?.message || 'Failed to save storage layout', 'rose');
+    }
+  };
+}
+
+function openStorageSlotModal(unitId, slotCode) {
+  const units = getStorageUnits();
+  const unit = units.find(u => u.id === unitId);
+  if (!unit) return;
+  const fullCode = getSlotFullCode(unitId, slotCode);
+  const currentLabel = unit.slotLabels?.[slotCode] || '';
+  const slotItems = state.inventory.filter(it => locMatchesFilter(it.location || '', fullCode));
+  const assignable = state.inventory.filter(it => !locMatchesFilter(it.location || '', fullCode));
+
+  openModal(`
+    <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center gap-2">
+      <div class="min-w-0">
+        <h3 class="font-semibold text-sm text-slate-900 font-mono">${esc(fullCode)}</h3>
+        <p class="text-[11px] text-slate-500 truncate">${esc(unit.name)}${currentLabel ? ' · ' + esc(currentLabel) : ''}</p>
+      </div>
+      <button id="mClose" class="text-slate-400 hover:text-slate-700 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <div class="p-5 space-y-4 text-xs max-h-[78vh] overflow-y-auto">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" id="slotPrintBtn" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium inline-flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print Bin Sticker</button>
+        <button type="button" id="slotViewCatBtn" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium inline-flex items-center gap-1.5"><i data-lucide="search" class="w-3.5 h-3.5"></i> Filter Catalog (${slotItems.length})</button>
+      </div>
+
+      <form id="slotLabelForm" class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Zone / Shelf Hint Label (Shared with Team)</label>
+        <div class="flex gap-2">
+          <input id="slotLabelInp" value="${esc(currentLabel)}" placeholder="e.g. Electronics, Red Boxes, ANUBHAV" class="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium shrink-0">Save Label</button>
+        </div>
+      </form>
+
+      <form id="slotAssignForm" class="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Quick-Assign Item into ${esc(fullCode)}</label>
+        <input id="slotAssignSearch" placeholder="Search SKU or name to move here…" list="slotAssignList" class="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs" />
+        <datalist id="slotAssignList">${assignable.slice(0, 350).map(it => `<option value="${esc(it.sku)} — ${esc(it.name)}"></option>`).join('')}</datalist>
+        <div class="flex gap-2">
+          <input id="slotAssignBox" placeholder="Box / Bin label (optional)" class="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-medium shrink-0">Move Here</button>
+        </div>
+      </form>
+
+      <div class="space-y-1.5">
+        <div class="text-[11px] font-semibold text-slate-700">Items Stored Here (${slotItems.length})</div>
+        ${slotItems.length ? `<div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">${slotItems.map(it => `
+          <div class="px-3 py-2 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="font-medium text-slate-900 truncate"><span class="font-mono text-indigo-600">${esc(it.sku)}</span> ${esc(it.name)}</div>
+              <div class="text-[10px] text-slate-500 truncate">${esc(it.location)} · ${it.stockVerified ? `${getAvailable(it)} avail` : 'Pending Stocktake'}</div>
+            </div>
+            <button type="button" data-slot-edit="${esc(it.sku)}" class="px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[10px] font-medium shrink-0">Edit</button>
+          </div>`).join('')}</div>` : `<div class="p-4 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">No items assigned to ${esc(fullCode)} yet.</div>`}
+      </div>
+    </div>`, 'max-w-lg');
+
+  document.getElementById('mClose').onclick = closeModal;
+  document.getElementById('slotPrintBtn').onclick = () => {
+    closeModal();
+    openLabelModal(fullCode.replace(/\s*·\s*/g, '-'), currentLabel || unit.name, unit.name);
+  };
+  document.getElementById('slotViewCatBtn').onclick = () => {
+    closeModal();
+    state.invLoc = fullCode;
+    state.invSubTab = 'items';
+    state.invPage = 1;
+    render();
+  };
+  document.querySelectorAll('[data-slot-edit]').forEach(b => b.onclick = () => {
+    const it = getItemBySku(b.dataset.slotEdit);
+    if (it) { closeModal(); openItemModal(it); }
+  });
+  document.getElementById('slotLabelForm').onsubmit = async e => {
+    e.preventDefault();
+    if (!requireAdminIfConnected()) return;
+    const nextUnits = JSON.parse(JSON.stringify(getStorageUnits()));
+    const target = nextUnits.find(u => u.id === unitId);
+    if (!target) return;
+    if (!target.slotLabels) target.slotLabels = {};
+    const val = document.getElementById('slotLabelInp').value.trim();
+    if (val) target.slotLabels[slotCode] = val; else delete target.slotLabels[slotCode];
+    try {
+      await saveStorageLayout({ units: nextUnits });
+      showToast(`Updated label for ${fullCode}`, 'teal');
+      render();
+      openStorageSlotModal(unitId, slotCode);
+    } catch (err) {
+      showToast(err?.message || 'Failed to save label', 'rose');
+    }
+  };
+  document.getElementById('slotAssignForm').onsubmit = async e => {
+    e.preventDefault();
+    if (!requireAdminIfConnected()) return;
+    const rawVal = document.getElementById('slotAssignSearch').value.trim();
+    const sku = rawVal.split('—')[0].trim();
+    const it = getItemBySku(sku);
+    if (!it) { showToast('Pick a valid item from the list', 'rose'); return; }
+    const box = document.getElementById('slotAssignBox').value.trim();
+    const newLoc = [fullCode, box].filter(Boolean).join(' · ');
+    if (EL_API.connected) {
+      try {
+        const updated = await EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'PUT', body: { location: newLoc } });
+        Object.assign(it, updated);
+      } catch (err) { showToast(err.message, 'rose'); return; }
+    } else {
+      it.location = newLoc;
+    }
+    showToast(`Moved ${it.sku} → ${newLoc}`, 'teal');
+    render();
+    openStorageSlotModal(unitId, slotCode);
+  };
 }
 
 function renderProcurementPrepTab() {
@@ -3128,10 +3628,11 @@ function bindViewEvents() {
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Quick Relocate — ${esc(it.sku)}</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
       <form id="relocForm" class="p-5 space-y-3 text-xs">
         <div class="text-slate-600 font-medium">${esc(it.name)}</div>
-        <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Current Rack / Shelf / Box</label><input readonly value="${esc(it.location)}" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-500" /></div>
-        <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">New Rack / Shelf / Box Location *</label><input name="loc" required value="${esc(it.location)}" placeholder="e.g. Rack B · Shelf 2 · Box 4" class="w-full px-3 py-2 border border-slate-200 rounded-lg" /></div>
+        <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Current Location</label><input readonly value="${esc(it.location)}" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-500" /></div>
+        <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">New Storage Location *</label>${buildLocationPickerHtml(it.location, 'relocLoc', 'loc')}</div>
         <div class="flex justify-end gap-2 pt-2"><button type="button" id="mCancel" class="px-3 py-1.5 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-medium">Update Location</button></div>
-      </form>`, 'max-w-sm');
+      </form>`, 'max-w-lg');
+    wireLocationPicker('relocLoc');
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
     document.getElementById('relocForm').onsubmit = async e => {
@@ -3167,6 +3668,11 @@ function bindViewEvents() {
             <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200"><div class="text-[10px] uppercase text-slate-500">Reserved</div><div class="text-lg font-bold font-mono text-amber-600">${it.reserved || 0}</div></div>
             <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200"><div class="text-[10px] uppercase text-slate-500">Available</div><div class="text-lg font-bold font-mono text-teal-700">${it.stockVerified ? avail : 'Pending'}</div></div>
             <div class="col-span-3 text-slate-600"><b>Location:</b> ${esc(it.location)} · <b>Min Stock:</b> ${it.minStock} · <b>Unit Cost:</b> ${it.unitPrice != null ? '₹'+it.unitPrice : '—'}</div>
+            ${it.storefrontPublished || it.isCommon || it.serialTracked ? `<div class="col-span-3 flex flex-wrap gap-1.5">
+              ${it.storefrontPublished ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-teal-50 text-teal-700 border border-teal-200">Storefront Visible</span>` : ''}
+              ${it.isCommon ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">Common / Shared</span>` : ''}
+              ${it.serialTracked ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">Serial Tracked</span>` : ''}
+            </div>` : ''}
             ${it.mpn || it.manufacturer ? `<div class="col-span-3 text-slate-500"><b>Electronics:</b> ${esc(it.mpn||'')} ${esc(it.manufacturer||'')} ${esc(it.footprint||'')}</div>` : ''}
           </div>
         </div>
@@ -3196,6 +3702,11 @@ function bindViewEvents() {
   document.getElementById('labelStudioBtn')?.addEventListener('click', openLabelStudioModal);
   document.getElementById('safetyStockBtn')?.addEventListener('click', openSafetyStockModal);
   document.querySelectorAll('[data-label-fmt]').forEach(b => b.addEventListener('click', () => { state.labelFormat = b.dataset.labelFmt; render(); }));
+  document.getElementById('addStorageUnitBtn')?.addEventListener('click', openAddStorageUnitModal);
+  document.querySelectorAll('[data-open-slot]').forEach(btn => btn.addEventListener('click', () => {
+    const [uId, sc] = String(btn.dataset.openSlot || '').split('::');
+    if (uId && sc) openStorageSlotModal(uId, sc);
+  }));
   document.querySelectorAll('[data-jump-rack]').forEach(card => card.addEventListener('click', () => {
     state.invLoc = card.dataset.jumpRack;
     state.invSubTab = 'items';
@@ -3531,16 +4042,16 @@ function bindViewEvents() {
             <textarea name="description" rows="2" placeholder="Specifications, packing notes, or kit contents…" class="w-full px-3 py-2 border border-slate-200 rounded-lg">${esc(it.description || '')}</textarea>
           </div>
 
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div class="col-span-2">
-              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Rack / Shelf / Box Location</label>
-              <input name="location" list="invLocationList" value="${esc(it.location || '')}" placeholder="Main Store (e.g. Rack A · Shelf 2 · Box 4)" class="w-full px-3 py-2 border border-slate-200 rounded-lg" />
+          <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div class="sm:col-span-4">
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Storage Location (Rack / Cubby / Box)</label>
+              ${buildLocationPickerHtml(it.location || '', 'itemLoc', 'location')}
             </div>
-            <div>
+            <div class="sm:col-span-2">
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Min Stock</label>
               <input name="minStock" type="number" min="0" value="${it.minStock ?? 5}" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
             </div>
-            <div>
+            <div class="sm:col-span-2">
               <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Unit Cost (₹)</label>
               <input name="unitPrice" type="number" min="0" step="0.01" value="${it.unitPrice ?? ''}" placeholder="0.00" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
             </div>
@@ -3609,17 +4120,17 @@ function bindViewEvents() {
 
           <!-- Flags -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-              <input type="checkbox" name="storefrontPublished" ${it.storefrontPublished ? 'checked' : ''} class="rounded text-indigo-600" />
-              <span class="font-medium text-slate-700">Visible in Storefront</span>
+            <label class="flex items-start gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="storefrontPublished" ${it.storefrontPublished ? 'checked' : ''} class="rounded text-indigo-600 mt-0.5" />
+              <span><span class="block font-medium text-slate-700">Visible in Storefront</span><span class="block text-[10px] text-slate-400">Shows in Customer Storefront</span></span>
             </label>
-            <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-              <input type="checkbox" name="isCommon" ${it.isCommon ? 'checked' : ''} class="rounded text-indigo-600" />
-              <span class="font-medium text-slate-700">Common / Shared Item</span>
+            <label class="flex items-start gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="isCommon" ${it.isCommon ? 'checked' : ''} class="rounded text-indigo-600 mt-0.5" />
+              <span><span class="block font-medium text-slate-700">Common / Shared Item</span><span class="block text-[10px] text-slate-400">Shared across multiple kits</span></span>
             </label>
-            <label class="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
-              <input type="checkbox" name="serialTracked" ${it.serialTracked ? 'checked' : ''} class="rounded text-indigo-600" />
-              <span class="font-medium text-slate-700">Track Serial Numbers</span>
+            <label class="flex items-start gap-2 p-2.5 rounded-lg border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <input type="checkbox" name="serialTracked" ${it.serialTracked ? 'checked' : ''} class="rounded text-indigo-600 mt-0.5" />
+              <span><span class="block font-medium text-slate-700">Track Serial Numbers</span><span class="block text-[10px] text-slate-400">Individual unit serial tags</span></span>
             </label>
           </div>
 
@@ -3659,6 +4170,7 @@ function bindViewEvents() {
 
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
+    wireLocationPicker('itemLoc');
     const editDel = document.getElementById('editDeleteBtn');
     if (editDel) editDel.onclick = () => { closeModal(); confirmDeleteItem(it.sku); };
     document.querySelectorAll('.im-tab').forEach(btn => btn.addEventListener('click', () => {
@@ -4788,6 +5300,7 @@ const EL_API = {
     state.projects = [];
     state.storeOrders = [];
     state.teamMembers = [];
+    state.storageLayout = cloneDefaultStorageLayout();
     state.cart = [];
     state.projSelectedId = '';
     state.kitSelectedId = '';
@@ -4818,6 +5331,9 @@ const EL_API = {
       state.projects = Array.isArray(boot.projects) ? boot.projects : [];
       state.storeOrders = Array.isArray(boot.storeOrders) ? boot.storeOrders : [];
       state.teamMembers = Array.isArray(boot.teamMembers) ? boot.teamMembers : [];
+      state.storageLayout = (boot.storageLayout && Array.isArray(boot.storageLayout.units) && boot.storageLayout.units.length)
+        ? boot.storageLayout
+        : cloneDefaultStorageLayout();
       if (state.kits.length && !state.kits.some(k => k.id === state.kitSelectedId)) state.kitSelectedId = state.kits[0].id;
       if (state.projects.length && !state.projects.some(p => p.id === state.projSelectedId)) state.projSelectedId = state.projects[0].id;
       else if (!state.projects.length) state.projSelectedId = '';

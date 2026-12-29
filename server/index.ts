@@ -173,6 +173,7 @@ function mapInvRow(r: Record<string, unknown>) {
     storefrontPrice: storePriceVal,
     assignedKit: r.assigned_kit_name || '',
     isCommon: Boolean(r.is_common),
+    serialTracked: Boolean(r.serial_tracked),
     mpn: r.mpn || '',
     manufacturer: r.manufacturer || '',
     footprint: r.package_footprint || '',
@@ -224,7 +225,7 @@ app.get('/api/bootstrap', authGuard, async (req, res) => {
     const user = (req as express.Request & { user?: { id: number; role: string } }).user!;
     const invQ = await pool.query('SELECT * FROM inventory_items ORDER BY id ASC');
     const inventory = invQ.rows.map(mapInvRow);
-    const [ledgerQ, serialQ, kitsQ, projQ, ordersQ, prQ, prepQ, quoteQ, usersQ] = await Promise.all([
+    const [ledgerQ, serialQ, kitsQ, projQ, ordersQ, prQ, prepQ, quoteQ, usersQ, layoutQ] = await Promise.all([
       pool.query(`SELECT l.*, i.name AS item_name FROM stock_ledger l LEFT JOIN inventory_items i ON i.sku = l.sku ORDER BY l.created_at DESC LIMIT 200`),
       pool.query(`SELECT s.*, i.name AS item_name FROM serial_numbers s LEFT JOIN inventory_items i ON i.sku = s.sku ORDER BY s.id DESC`),
       pool.query('SELECT * FROM kit_templates ORDER BY id ASC'),
@@ -235,7 +236,8 @@ app.get('/api/bootstrap', authGuard, async (req, res) => {
       pool.query('SELECT * FROM institutional_quotes ORDER BY created_at DESC'),
       String(user.role).toUpperCase() === 'ADMIN'
         ? pool.query('SELECT id, email, name, role, active, last_login_at, created_at FROM users ORDER BY id ASC')
-        : Promise.resolve({ rows: [] as Record<string, unknown>[] })
+        : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+      pool.query(`SELECT value FROM app_settings WHERE key = 'storage_layout'`).catch(() => ({ rows: [] as Record<string, unknown>[] }))
     ]);
     res.json({
       mode: 'authenticated',
@@ -290,7 +292,8 @@ app.get('/api/bootstrap', authGuard, async (req, res) => {
         status: r.status || 'New',
         convertedProjectId: r.converted_project_id || null
       })),
-      teamMembers: usersQ.rows.map(mapUserRow)
+      teamMembers: usersQ.rows.map(mapUserRow),
+      storageLayout: (layoutQ.rows[0]?.value as Record<string, unknown> | undefined) || null
     });
   } catch (err) {
     res.status(500).json({ error: String(err) });
@@ -301,6 +304,52 @@ app.get('/api/bootstrap', authGuard, async (req, res) => {
 app.get('/api/inventory', authGuard, async (_req, res) => {
   const { rows } = await pool.query('SELECT * FROM inventory_items ORDER BY id ASC');
   res.json(rows.map(mapInvRow));
+});
+
+app.get('/api/storage-layout', authGuard, async (_req, res) => {
+  try {
+    const { rows } = await pool.query(`SELECT value FROM app_settings WHERE key = 'storage_layout'`);
+    res.json({ layout: rows[0]?.value || null });
+  } catch {
+    res.json({ layout: null });
+  }
+});
+
+app.put('/api/storage-layout', staffGuard, async (req, res) => {
+  const raw = req.body?.layout;
+  const units = Array.isArray(raw?.units) ? raw.units : null;
+  if (!units || units.length > 40) {
+    return res.status(400).json({ error: 'Provide a valid layout with up to 40 storage units.' });
+  }
+  const cleanUnits = units.map((u: Record<string, unknown>) => ({
+    id: String(u.id || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 16),
+    name: String(u.name || '').trim().slice(0, 60),
+    kind: ['metal_rack', 'cubby', 'cabinet'].includes(String(u.kind)) ? String(u.kind) : 'metal_rack',
+    rows: Math.max(1, Math.min(10, Math.floor(Number(u.rows) || 5))),
+    cols: Math.max(1, Math.min(10, Math.floor(Number(u.cols) || 1))),
+    hasTop: Boolean(u.hasTop),
+    slotLabels: (u.slotLabels && typeof u.slotLabels === 'object' && !Array.isArray(u.slotLabels))
+      ? Object.fromEntries(
+          Object.entries(u.slotLabels as Record<string, unknown>)
+            .slice(0, 120)
+            .map(([k, v]) => [String(k).trim().slice(0, 16), String(v || '').trim().slice(0, 48)])
+            .filter(([, v]) => v)
+        )
+      : {}
+  })).filter((u: { id: string; name: string }) => u.id && u.name);
+  if (!cleanUnits.length) return res.status(400).json({ error: 'At least one valid storage unit is required.' });
+  const layout = { units: cleanUnits };
+  try {
+    await pool.query(
+      `INSERT INTO app_settings (key, value, updated_at)
+       VALUES ('storage_layout', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [JSON.stringify(layout)]
+    );
+    res.json({ ok: true, layout });
+  } catch (err) {
+    res.status(500).json({ error: String(err) });
+  }
 });
 
 app.post('/api/inventory', staffGuard, async (req, res) => {
@@ -331,10 +380,10 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
       `INSERT INTO inventory_items (
          sku, name, category, unit, description, image_url, rack, shelf, box,
          stock_verified, on_hand, reorder_point, unit_price_inr,
-         storefront_visible, storefront_price_inr, assigned_kit_name, is_common,
+         storefront_visible, storefront_price_inr, assigned_kit_name, is_common, serial_tracked,
          mpn, manufacturer, package_footprint, mounting_type, datasheet_url
        )
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
       [
         sku, name, String(b.category || '').trim() || 'General', String(b.unit || '').trim() || 'pcs',
         String(b.description || ''), String(b.imageUrl || ''),
@@ -343,7 +392,7 @@ app.post('/api/inventory', staffGuard, async (req, res) => {
         Number.isNaN(reorderPoint) ? 5 : reorderPoint,
         b.unitPrice === '' || b.unitPrice === undefined ? null : b.unitPrice,
         storeVisible, storePrice === '' || storePrice === undefined ? null : storePrice,
-        String(b.assignedKit || ''), Boolean(b.isCommon),
+        String(b.assignedKit || ''), Boolean(b.isCommon), Boolean(b.serialTracked),
         String(b.mpn || ''), String(b.manufacturer || ''), String(b.footprint || ''),
         String(b.mountingType || 'THT'), String(b.datasheetUrl || '')
       ]
@@ -395,11 +444,12 @@ app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
            storefront_price_inr = CASE WHEN $15::boolean THEN $16::numeric ELSE storefront_price_inr END,
            assigned_kit_name = COALESCE($17, assigned_kit_name),
            is_common = COALESCE($18, is_common),
-           mpn = COALESCE($19, mpn),
-           manufacturer = COALESCE($20, manufacturer),
-           package_footprint = COALESCE($21, package_footprint),
-           mounting_type = COALESCE($22, mounting_type),
-           datasheet_url = COALESCE($23, datasheet_url),
+           serial_tracked = COALESCE($19, serial_tracked),
+           mpn = COALESCE($20, mpn),
+           manufacturer = COALESCE($21, manufacturer),
+           package_footprint = COALESCE($22, package_footprint),
+           mounting_type = COALESCE($23, mounting_type),
+           datasheet_url = COALESCE($24, datasheet_url),
            updated_at = NOW()
        WHERE sku = $1 RETURNING *`,
       [
@@ -413,6 +463,7 @@ app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
         storePriceProvided, storePriceProvided ? (storePriceVal === '' ? null : storePriceVal) : null,
         b.assignedKit ?? null,
         b.isCommon === undefined ? null : Boolean(b.isCommon),
+        b.serialTracked === undefined ? null : Boolean(b.serialTracked),
         b.mpn ?? null, b.manufacturer ?? null, b.footprint ?? null,
         b.mountingType ?? null, b.datasheetUrl ?? null
       ]
