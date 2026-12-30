@@ -246,6 +246,52 @@ function locMatchesFilter(locStr, filterStr) {
 function getSlotFullCode(unitId, slotCode) {
   return slotCode === 'MAIN' ? unitId : `${unitId} · ${slotCode}`;
 }
+function describeLocation(locStr) {
+  const raw = String(locStr || 'Main Store').trim() || 'Main Store';
+  const units = getStorageUnits();
+  const parts = raw.split('·').map(s => s.trim()).filter(Boolean);
+  const unit = parts.length ? units.find(u => u.id.toUpperCase() === parts[0].toUpperCase()) : null;
+  if (!unit) {
+    return { code: raw, unitId: null, slotCode: null, unitName: '', slotDesc: '', slotLabel: '', box: '', readable: raw, isMapped: false };
+  }
+  const validSlots = getUnitSlots(unit);
+  let slotCode = '';
+  let box = '';
+  if (unit.kind === 'cabinet') {
+    slotCode = 'MAIN';
+    box = parts.slice(1).join(' · ');
+  } else if (parts[1] && validSlots.includes(parts[1].toUpperCase())) {
+    slotCode = parts[1].toUpperCase();
+    box = parts.slice(2).join(' · ');
+  } else {
+    slotCode = '';
+    box = parts.slice(1).join(' · ');
+  }
+  let slotDesc = '';
+  if (slotCode === 'TOP') slotDesc = 'Top Deck';
+  else if (slotCode === 'MAIN') slotDesc = 'Main Cabinet';
+  else if (/^S(\d+)$/.test(slotCode)) slotDesc = `Shelf ${slotCode.slice(1)}`;
+  else {
+    const m = /^R(\d+)C(\d+)$/.exec(slotCode);
+    if (m) slotDesc = `Row ${m[1]}, Col ${m[2]}`;
+  }
+  const slotLabel = slotCode && unit.slotLabels?.[slotCode] ? String(unit.slotLabels[slotCode]).trim() : '';
+  const segs = [unit.name];
+  if (slotDesc) segs.push(slotDesc);
+  if (slotLabel) segs.push(slotLabel);
+  if (box) segs.push(box);
+  return {
+    code: raw,
+    unitId: unit.id,
+    slotCode: slotCode || validSlots[0] || '',
+    unitName: unit.name,
+    slotDesc,
+    slotLabel,
+    box,
+    readable: segs.join(' · '),
+    isMapped: Boolean(slotCode)
+  };
+}
 function buildLocationPickerHtml(currentLoc, idPrefix, inputName = 'location') {
   const units = getStorageUnits();
   const raw = String(currentLoc || '').trim();
@@ -4237,7 +4283,7 @@ function bindViewEvents() {
       <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center"><h3 class="font-semibold text-sm">Quick Relocate — ${esc(it.sku)}</h3><button id="mClose" class="text-slate-400"><i data-lucide="x" class="w-4 h-4"></i></button></div>
       <form id="relocForm" class="p-5 space-y-3 text-xs">
         <div class="text-slate-600 font-medium">${esc(it.name)}</div>
-        <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Current Location</label><input readonly value="${esc(it.location)}" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-500" /></div>
+        <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Current Location</label><div class="px-3 py-2 border border-slate-200 rounded-lg bg-slate-50"><div class="font-mono font-semibold text-slate-800">${esc(it.location)}</div>${(() => { const d = describeLocation(it.location); return d.isMapped ? `<div class="text-[11px] text-slate-500 mt-0.5">${esc(d.readable)}</div>` : ''; })()}</div></div>
         <div><label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">New Storage Location *</label>${buildLocationPickerHtml(it.location, 'relocLoc', 'loc')}</div>
         <div class="flex justify-end gap-2 pt-2"><button type="button" id="mCancel" class="px-3 py-1.5 border border-slate-200 rounded-lg">Cancel</button><button type="submit" class="px-4 py-1.5 bg-indigo-600 text-white rounded-lg font-medium">Update Location</button></div>
       </form>`, 'max-w-lg');
@@ -4264,32 +4310,87 @@ function bindViewEvents() {
     const avail = getAvailable(it);
     const hist = state.stockLedger.filter(m => m.sku === it.sku).slice(0, 8);
     const sers = state.serialNumbers.filter(s => s.sku === it.sku);
+    const locInfo = describeLocation(it.location);
+    const isLowStock = it.stockVerified && it.minStock > 0 && avail <= it.minStock;
+    const stockVal = it.stockVerified && it.unitPrice != null ? Math.round(it.onHand * it.unitPrice) : null;
     openModal(`
-      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center">
-        <div><h3 class="font-semibold text-sm text-slate-900">${esc(it.name)}</h3><div class="text-[11px] font-mono text-indigo-600">${esc(it.sku)} · ${esc(it.category)}</div></div>
-        <button id="mClose" class="text-slate-400 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+      <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-start gap-3">
+        <div class="min-w-0">
+          <h3 class="font-semibold text-base text-slate-900 leading-snug">${esc(it.name)}</h3>
+          <div class="mt-1 flex flex-wrap items-center gap-1.5">
+            <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-[11px] font-semibold">${esc(it.sku)}</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[11px] font-medium">${esc(it.category || 'General')}</span>
+            ${it.assignedKit ? `<span class="px-2 py-0.5 rounded bg-violet-50 text-violet-700 text-[11px] font-medium">Kit: ${esc(it.assignedKit)}</span>` : ''}
+          </div>
+        </div>
+        <button id="mClose" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
       </div>
       <div class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
         <div class="grid sm:grid-cols-3 gap-4 items-center">
           <div>${itemThumbHtml(it, 'h-32')}</div>
           <div class="sm:col-span-2 grid grid-cols-3 gap-2">
-            <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200"><div class="text-[10px] uppercase text-slate-500">On Hand</div><div class="text-lg font-bold font-mono text-slate-900">${it.stockVerified ? it.onHand : '—'}</div></div>
-            <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200"><div class="text-[10px] uppercase text-slate-500">Reserved</div><div class="text-lg font-bold font-mono text-amber-600">${it.reserved || 0}</div></div>
-            <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200"><div class="text-[10px] uppercase text-slate-500">Available</div><div class="text-lg font-bold font-mono text-teal-700">${it.stockVerified ? avail : 'Pending'}</div></div>
-            <div class="col-span-3 text-slate-600"><b>Location:</b> ${esc(it.location)} · <b>Min Stock:</b> ${it.minStock} · <b>Unit Cost:</b> ${it.unitPrice != null ? '₹'+it.unitPrice : '—'}</div>
-            ${it.storefrontPublished || it.isCommon || it.serialTracked ? `<div class="col-span-3 flex flex-wrap gap-1.5">
-              ${it.storefrontPublished ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-teal-50 text-teal-700 border border-teal-200">Storefront Visible</span>` : ''}
-              ${it.isCommon ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">Common / Shared</span>` : ''}
-              ${it.serialTracked ? `<span class="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">Serial Tracked</span>` : ''}
-            </div>` : ''}
-            ${it.mpn || it.manufacturer ? `<div class="col-span-3 text-slate-500"><b>Electronics:</b> ${esc(it.mpn||'')} ${esc(it.manufacturer||'')} ${esc(it.footprint||'')}</div>` : ''}
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">On Hand</div><div class="text-xl font-bold font-mono text-slate-900 mt-0.5">${it.stockVerified ? it.onHand : '—'}</div><div class="text-[10px] text-slate-400">${esc(it.unit || 'pcs')}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Reserved</div><div class="text-xl font-bold font-mono text-amber-600 mt-0.5">${it.reserved || 0}</div><div class="text-[10px] text-slate-400">${esc(it.unit || 'pcs')}</div></div>
+            <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Available</div><div class="text-xl font-bold font-mono ${isLowStock ? 'text-rose-600' : 'text-teal-700'} mt-0.5">${it.stockVerified ? avail : 'Pending'}</div><div class="text-[10px] ${isLowStock ? 'text-rose-600 font-semibold' : 'text-slate-400'}">${it.stockVerified ? (isLowStock ? 'Low stock' : esc(it.unit || 'pcs')) : 'Count needed'}</div></div>
           </div>
         </div>
-        ${it.description ? `<p class="text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-100">${esc(it.description)}</p>` : ''}
+
+        <div class="p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-start gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="map-pin" class="w-4 h-4"></i></div>
+            <div class="min-w-0">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-indigo-600">Storage Location</div>
+              <div class="text-sm font-bold text-slate-900 font-mono break-words">${esc(locInfo.code)}</div>
+              ${locInfo.isMapped ? `<div class="text-xs text-slate-700 mt-0.5">${esc(locInfo.unitName)}${locInfo.slotDesc ? ` · <span class="font-semibold">${esc(locInfo.slotDesc)}</span>` : ''}${locInfo.slotLabel ? ` · ${esc(locInfo.slotLabel)}` : ''}</div>` : `<div class="text-[11px] text-slate-500 mt-0.5">Unmapped / custom location — assign a rack or cubby slot for easy finding.</div>`}
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 shrink-0">
+            ${locInfo.isMapped ? `<button type="button" id="detOpenSlotBtn" class="px-2.5 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-100 text-[11px] font-semibold">Open Slot</button>` : ''}
+            <button type="button" id="detRelocBtn" class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">Relocate</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          <div class="p-3 rounded-xl bg-white border border-slate-200">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Min Stock</div>
+            <div class="text-sm font-bold font-mono text-slate-900 mt-0.5">${it.minStock} <span class="text-[11px] font-normal text-slate-500">${esc(it.unit || 'pcs')}</span></div>
+            ${isLowStock ? `<div class="text-[10px] font-semibold text-rose-600 mt-0.5">Below / at minimum</div>` : `<div class="text-[10px] text-slate-400 mt-0.5">Reorder threshold</div>`}
+          </div>
+          <div class="p-3 rounded-xl bg-white border border-slate-200">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Unit Cost</div>
+            <div class="text-sm font-bold font-mono text-slate-900 mt-0.5">${it.unitPrice != null ? '₹' + it.unitPrice : '—'}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">${stockVal != null ? `Total: ₹${stockVal.toLocaleString('en-IN')}` : 'Per ' + esc(it.unit || 'unit')}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-white border border-slate-200">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Category</div>
+            <div class="text-sm font-semibold text-slate-900 mt-0.5 truncate" title="${esc(it.category || 'General')}">${esc(it.category || 'General')}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Unit: ${esc(it.unit || 'pcs')}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-white border border-slate-200">
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Assigned Kit</div>
+            <div class="text-sm font-semibold text-slate-900 mt-0.5 truncate" title="${esc(it.assignedKit || 'None')}">${esc(it.assignedKit || '—')}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">${it.assignedKit ? 'Linked kit' : 'Standalone item'}</div>
+          </div>
+        </div>
+
+        ${it.storefrontPublished || it.isCommon || it.serialTracked ? `<div class="flex flex-wrap gap-1.5">
+          ${it.storefrontPublished ? `<span class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-teal-50 text-teal-700 border border-teal-200">Storefront Visible</span>` : ''}
+          ${it.isCommon ? `<span class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">Common / Shared</span>` : ''}
+          ${it.serialTracked ? `<span class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-amber-50 text-amber-800 border border-amber-200">Serial Tracked</span>` : ''}
+        </div>` : ''}
+
+        ${it.mpn || it.manufacturer || it.footprint ? `
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">MPN / Part No.</div><div class="font-mono font-semibold text-slate-800 mt-0.5">${esc(it.mpn || '—')}</div></div>
+          <div><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Manufacturer</div><div class="font-semibold text-slate-800 mt-0.5">${esc(it.manufacturer || '—')}</div></div>
+          <div><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">Footprint / Package</div><div class="font-mono font-semibold text-slate-800 mt-0.5">${esc(it.footprint || '—')}</div></div>
+        </div>` : ''}
+
+        ${it.description ? `<div class="bg-slate-50 p-3 rounded-xl border border-slate-200"><div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Notes / Description</div><p class="text-slate-700 leading-relaxed">${esc(it.description)}</p></div>` : ''}
         ${sers.length ? `<div><div class="font-semibold text-slate-800 mb-1">Serial Numbers (${sers.length})</div><div class="flex flex-wrap gap-1.5">${sers.map(s => `<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 font-mono text-[11px]">${esc(s.serial)} (${esc(s.status)})</span>`).join('')}</div></div>` : ''}
         <div>
           <div class="font-semibold text-slate-800 mb-1.5">Recent Stock Ledger (${hist.length})</div>
-          ${hist.length ? `<div class="divide-y divide-slate-100 border border-slate-200 rounded-lg">${hist.map(m => `<div class="px-3 py-1.5 flex justify-between"><span>${esc(m.type)} · ${esc(m.ref)}</span><span class="font-mono font-semibold ${m.delta>=0?'text-teal-700':'text-rose-600'}">${m.delta>=0?'+':''}${m.delta} (Bal ${m.after})</span></div>`).join('')}</div>` : `<div class="text-slate-400">No ledger activity yet.</div>`}
+          ${hist.length ? `<div class="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">${hist.map(m => `<div class="px-3 py-2 flex justify-between gap-2"><span>${esc(m.type)} · ${esc(m.ref)}</span><span class="font-mono font-semibold shrink-0 ${m.delta>=0?'text-teal-700':'text-rose-600'}">${m.delta>=0?'+':''}${m.delta} (Bal ${m.after})</span></div>`).join('')}</div>` : `<div class="text-slate-400">No ledger activity yet.</div>`}
         </div>
         <div class="flex justify-between items-center pt-2 border-t border-slate-100">
           <button id="detDeleteBtn" class="px-3 py-1.5 text-rose-600 hover:bg-rose-50 rounded-lg font-medium">Delete Item</button>
@@ -4303,6 +4404,16 @@ function bindViewEvents() {
     document.getElementById('detEditBtn').onclick = () => { closeModal(); openItemModal(it); };
     document.getElementById('detLabelBtn').onclick = () => { closeModal(); openLabelModal(it.sku, it.name, `${it.location} · ${it.category}`); };
     document.getElementById('detDeleteBtn').onclick = () => { closeModal(); confirmDeleteItem(it.sku); };
+    document.getElementById('detRelocBtn')?.addEventListener('click', () => {
+      closeModal();
+      const rb = document.querySelector(`[data-reloc-sku="${it.sku.replace(/"/g, '\\"')}"]`);
+      if (rb) rb.click();
+      else openItemModal(it);
+    });
+    document.getElementById('detOpenSlotBtn')?.addEventListener('click', () => {
+      closeModal();
+      openStorageSlotModal(locInfo.unitId, locInfo.slotCode);
+    });
   }));
 
   // V4 Event Bindings: Location filter, Sort, Label Format toggle, Label Studio, Safety Stock, Rack Map, Purchase Requests, Prep Orders
