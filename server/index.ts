@@ -48,6 +48,13 @@ try {
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json({ limit: '10mb' }));
+app.use('/api', (req, res, next) => {
+  if (!req.path.endsWith('/image')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+  }
+  next();
+});
 app.use('/uploads', express.static(UPLOADS_DIR));
 
 const adminGuard = requireAdmin(pool);
@@ -498,6 +505,15 @@ app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
   if (b.imageUrl !== undefined && rawImgParam === null) {
     return res.status(400).json({ error: 'Image must be a PNG, JPEG, or WebP under 4 MB.' });
   }
+  const hasOnHand = b.onHand !== undefined && b.onHand !== null && b.onHand !== '';
+  let parsedOnHand: number | null = null;
+  if (hasOnHand) {
+    const n = Number(b.onHand);
+    if (!Number.isFinite(n) || n < 0) {
+      return res.status(400).json({ error: 'On-Hand quantity must be a non-negative number.' });
+    }
+    parsedOnHand = Math.round(n);
+  }
   const hasLoc = b.location !== undefined || b.rack !== undefined || b.shelf !== undefined || b.box !== undefined;
   const loc = parseLocationParts(b);
   const reorderVal = b.minStock ?? b.reorderPoint ?? null;
@@ -505,9 +521,23 @@ app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
   const storePriceProvided = b.storePrice !== undefined || b.storefrontPrice !== undefined;
   const storePriceVal = b.storePrice !== undefined ? b.storePrice : b.storefrontPrice;
   const unitPriceProvided = b.unitPrice !== undefined;
+  const actor = (req as express.Request & { user?: { name: string } }).user?.name || 'Admin';
 
+  const client = await pool.connect();
   try {
-    const { rows } = await pool.query(
+    await client.query('BEGIN');
+    const curRes = await client.query(
+      'SELECT name, on_hand, stock_verified FROM inventory_items WHERE sku = $1 FOR UPDATE',
+      [req.params.sku]
+    );
+    if (!curRes.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'SKU not found.' });
+    }
+    const prev = curRes.rows[0];
+    const prevOnHand = prev.stock_verified ? Number(prev.on_hand ?? 0) : 0;
+
+    const { rows } = await client.query(
       `UPDATE inventory_items
        SET name = COALESCE($2, name),
            category = COALESCE($3, category),
@@ -529,6 +559,8 @@ app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
            package_footprint = COALESCE($22, package_footprint),
            mounting_type = COALESCE($23, mounting_type),
            datasheet_url = COALESCE($24, datasheet_url),
+           on_hand = CASE WHEN $25::boolean THEN $26::int ELSE on_hand END,
+           stock_verified = CASE WHEN $25::boolean THEN TRUE ELSE stock_verified END,
            updated_at = NOW()
        WHERE sku = $1 RETURNING ${INV_SELECT_COLS}`,
       [
@@ -544,13 +576,50 @@ app.put('/api/inventory/:sku', staffGuard, async (req, res) => {
         b.isCommon === undefined ? null : Boolean(b.isCommon),
         b.serialTracked === undefined ? null : Boolean(b.serialTracked),
         b.mpn ?? null, b.manufacturer ?? null, b.footprint ?? null,
-        b.mountingType ?? null, b.datasheetUrl ?? null
+        b.mountingType ?? null, b.datasheetUrl ?? null,
+        hasOnHand, parsedOnHand
       ]
     );
-    if (!rows.length) return res.status(404).json({ error: 'SKU not found.' });
-    res.json(mapInvRow(rows[0]));
+
+    let ledgerEntry: Record<string, unknown> | undefined;
+    if (hasOnHand && parsedOnHand !== null && (!prev.stock_verified || parsedOnHand !== prevOnHand)) {
+      const delta = parsedOnHand - prevOnHand;
+      const mov = await client.query(
+        'INSERT INTO stock_ledger (sku, movement_type, delta, balance_before, balance_after, reference_code, note, actor) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
+        [
+          req.params.sku,
+          'STOCKTAKE_SET',
+          delta,
+          prevOnHand,
+          parsedOnHand,
+          'EDIT-ITEM',
+          prev.stock_verified ? 'On-Hand updated from Edit Item modal' : 'Initial On-Hand set from Edit Item modal',
+          actor
+        ]
+      );
+      const r = mov.rows[0];
+      ledgerEntry = {
+        id: `MOV-${r.id}`,
+        ts: new Date(r.created_at).toISOString().slice(0, 16).replace('T', ' '),
+        actor: r.actor,
+        type: r.movement_type,
+        sku: r.sku,
+        itemName: rows[0].name || r.sku,
+        delta: Number(r.delta),
+        before: Number(r.balance_before),
+        after: Number(r.balance_after),
+        ref: r.reference_code,
+        note: r.note
+      };
+    }
+
+    await client.query('COMMIT');
+    res.json({ ...mapInvRow(rows[0]), ...(ledgerEntry ? { ledgerEntry } : {}) });
   } catch (err) {
+    await client.query('ROLLBACK');
     res.status(400).json({ error: String(err) });
+  } finally {
+    client.release();
   }
 });
 

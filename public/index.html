@@ -4316,10 +4316,20 @@ function bindViewEvents() {
     document.getElementById('mClose').onclick = closeModal;
     document.getElementById('mCancel').onclick = closeModal;
     document.getElementById('confirmDelBtn').onclick = async () => {
+      const btn = document.getElementById('confirmDelBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Deleting…'; }
       if (EL_API.connected) {
         try {
           await EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'DELETE' });
         } catch (err) {
+          if (err && err.status === 404) {
+            state.inventory = state.inventory.filter(x => x.sku !== it.sku);
+            closeModal();
+            showToast(`${it.sku} was already removed — list refreshed`, 'amber');
+            render();
+            return;
+          }
+          if (btn) { btn.disabled = false; btn.textContent = 'Delete Item'; }
           showToast(err.message || 'Delete failed', 'rose');
           return;
         }
@@ -5071,8 +5081,9 @@ function bindViewEvents() {
               <input name="initialStock" type="number" min="0" step="1" placeholder="Pending Stocktake" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
             </div>` : `
             <div>
-              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Current On-Hand</label>
-              <input readonly value="${it.stockVerified ? ((it.onHand ?? 0) + ' ' + esc(it.unit || 'pcs')) : 'Pending Stocktake'}" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 text-slate-500 font-mono" />
+              <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Current On-Hand (${esc(it.unit || 'pcs')})</label>
+              <input name="onHand" type="number" min="0" step="1" value="${it.stockVerified ? (it.onHand ?? 0) : ''}" placeholder="${it.stockVerified ? '' : 'Enter count'}" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white text-slate-900 font-mono focus:outline-none focus:border-indigo-500" />
+              <div class="text-[10px] text-slate-400 mt-0.5">${it.stockVerified ? 'Editing logs a Stocktake adjustment' : 'Pending — enter count to verify stock'}</div>
             </div>`}
           </div>
 
@@ -5375,6 +5386,15 @@ function bindViewEvents() {
           patch.onHand = null;
           patch.stockVerified = false;
         }
+      } else {
+        const ohRaw = fd.get('onHand')?.toString().trim() || '';
+        if (ohRaw !== '') {
+          const nextOh = Math.max(0, Math.round(Number(ohRaw)));
+          if (!existingItem.stockVerified || nextOh !== Number(existingItem.onHand ?? 0)) {
+            patch.onHand = nextOh;
+            patch.stockVerified = true;
+          }
+        }
       }
       const origSubmitLabel = submitBtn ? submitBtn.textContent : '';
       if (submitBtn) {
@@ -5386,7 +5406,11 @@ function bindViewEvents() {
         if (EL_API.connected) {
           // Send compressed image in one single round-trip; backend returns a cacheable /api/inventory/:sku/image URL.
           const persisted = await EL_API.syncItem(saved, isEdit);
-          if (persisted) saved = { ...saved, ...persisted };
+          if (persisted) {
+            const { ledgerEntry, ...itemFields } = persisted;
+            saved = { ...saved, ...itemFields };
+            if (ledgerEntry) state.stockLedger.unshift(ledgerEntry);
+          }
           if (!isEdit && saved.stockVerified) {
             state.stockLedger.unshift({
               id: 'LED-' + Date.now(),
@@ -6812,12 +6836,17 @@ const EL_API = {
   async req(path, opts = {}) {
     const res = await fetch(path, {
       credentials: 'include',
+      cache: 'no-store',
       headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
       ...opts,
       body: opts.body && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    if (!res.ok) {
+      const err = new Error(data.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
     return data;
   },
   updateBadge() {
@@ -6856,6 +6885,79 @@ const EL_API = {
     state.projSelectedId = '';
     state.kitSelectedId = '';
   },
+  _lastSig: '',
+  _syncing: false,
+  _syncTimer: null,
+  _computeSig() {
+    return JSON.stringify([
+      state.inventory.length,
+      state.inventory.map(i => `${i.sku}:${i.name}:${i.onHand}:${i.stockVerified}:${i.location}:${i.minStock}:${i.unitPrice}:${i.assignedKit}:${i.category}:${i.imageUrl || ''}`).join('|'),
+      state.stockLedger.length,
+      state.stockLedger[0]?.id || '',
+      state.serialNumbers.length,
+      state.purchaseRequests.length,
+      state.prepOrders.length,
+      state.kits.map(k => `${k.id}:${k.name}:${(k.items || []).length}:${k.assembledStock || 0}`).join('|'),
+      state.projects.map(p => `${p.id}:${p.stage}:${p.name}:${(p.projectItems || []).length}:${p.stockDeducted ? 1 : 0}`).join('|'),
+      state.storageLayout?.units?.map(u => `${u.id}:${u.name}:${u.rows}x${u.cols}:${JSON.stringify(u.slotLabels || {})}`).join('|')
+    ]);
+  },
+  applyBootstrap(boot) {
+    state.inventory = Array.isArray(boot.inventory) ? boot.inventory : [];
+    state.stockLedger = Array.isArray(boot.stockLedger) ? boot.stockLedger : [];
+    state.serialNumbers = Array.isArray(boot.serials) ? boot.serials : [];
+    state.purchaseRequests = Array.isArray(boot.purchaseRequests) ? boot.purchaseRequests : [];
+    state.prepOrders = Array.isArray(boot.prepOrders) ? boot.prepOrders : [];
+    state.institutionalQuotes = Array.isArray(boot.institutionalQuotes) ? boot.institutionalQuotes : [];
+    state.kits = Array.isArray(boot.kits) ? boot.kits : [];
+    state.projects = Array.isArray(boot.projects) ? boot.projects : [];
+    state.storeOrders = Array.isArray(boot.storeOrders) ? boot.storeOrders : [];
+    state.teamMembers = Array.isArray(boot.teamMembers) ? boot.teamMembers : [];
+    state.storageLayout = (boot.storageLayout && Array.isArray(boot.storageLayout.units) && boot.storageLayout.units.length)
+      ? boot.storageLayout
+      : cloneDefaultStorageLayout();
+    if (state.kits.length && !state.kits.some(k => k.id === state.kitSelectedId)) state.kitSelectedId = state.kits[0].id;
+    if (state.projects.length && !state.projects.some(p => p.id === state.projSelectedId)) state.projSelectedId = state.projects[0].id;
+    else if (!state.projects.length) state.projSelectedId = '';
+    const resMap = {};
+    for (const prj of state.projects) {
+      if (prj && prj.reservations) {
+        for (const [k, qty] of Object.entries(prj.reservations)) {
+          resMap[k] = (resMap[k] || 0) + (Number(qty) || 0);
+        }
+      }
+    }
+    for (const it of state.inventory) it.reserved = resMap[it.sku] || 0;
+  },
+  startLiveSync() {
+    if (this._syncTimer) return;
+    this._syncTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') this.refreshSilently();
+    }, 15000);
+    window.addEventListener('focus', () => this.refreshSilently());
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') this.refreshSilently();
+    });
+  },
+  async refreshSilently() {
+    if (!this.connected || !this.user || this._syncing) return;
+    const modalOpen = !document.getElementById('modalRoot')?.classList.contains('hidden');
+    const activeTag = (document.activeElement?.tagName || '').toLowerCase();
+    if (modalOpen || activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select') return;
+    this._syncing = true;
+    try {
+      const boot = await this.req('/api/bootstrap');
+      const prevSig = this._computeSig();
+      this.applyBootstrap(boot);
+      const nextSig = this._computeSig();
+      this._lastSig = nextSig;
+      if (nextSig !== prevSig) render();
+    } catch (_e) {
+      // ignore transient background poll errors
+    } finally {
+      this._syncing = false;
+    }
+  },
   async init() {
     if (!isLiveHttp()) { this.updateBadge(); render(); return; }
     try {
@@ -6872,37 +6974,15 @@ const EL_API = {
         return;
       }
       const boot = await this.req('/api/bootstrap');
-      state.inventory = Array.isArray(boot.inventory) ? boot.inventory : [];
-      state.stockLedger = Array.isArray(boot.stockLedger) ? boot.stockLedger : [];
-      state.serialNumbers = Array.isArray(boot.serials) ? boot.serials : [];
-      state.purchaseRequests = Array.isArray(boot.purchaseRequests) ? boot.purchaseRequests : [];
-      state.prepOrders = Array.isArray(boot.prepOrders) ? boot.prepOrders : [];
-      state.institutionalQuotes = Array.isArray(boot.institutionalQuotes) ? boot.institutionalQuotes : [];
-      state.kits = Array.isArray(boot.kits) ? boot.kits : [];
-      state.projects = Array.isArray(boot.projects) ? boot.projects : [];
-      state.storeOrders = Array.isArray(boot.storeOrders) ? boot.storeOrders : [];
-      state.teamMembers = Array.isArray(boot.teamMembers) ? boot.teamMembers : [];
-      state.storageLayout = (boot.storageLayout && Array.isArray(boot.storageLayout.units) && boot.storageLayout.units.length)
-        ? boot.storageLayout
-        : cloneDefaultStorageLayout();
-      if (state.kits.length && !state.kits.some(k => k.id === state.kitSelectedId)) state.kitSelectedId = state.kits[0].id;
-      if (state.projects.length && !state.projects.some(p => p.id === state.projSelectedId)) state.projSelectedId = state.projects[0].id;
-      else if (!state.projects.length) state.projSelectedId = '';
-      const resMap = {};
-      for (const prj of state.projects) {
-        if (prj && prj.reservations) {
-          for (const [k, qty] of Object.entries(prj.reservations)) {
-            resMap[k] = (resMap[k] || 0) + (Number(qty) || 0);
-          }
-        }
-      }
-      for (const it of state.inventory) it.reserved = resMap[it.sku] || 0;
+      this.applyBootstrap(boot);
+      this._lastSig = this._computeSig();
       if (!this._initialBootDone) {
         this._initialBootDone = true;
         state.mode = 'ops';
       }
       this.updateBadge();
       render();
+      this.startLiveSync();
       if (!this._toastedConnect) {
         this._toastedConnect = true;
         showToast('Connected to PostgreSQL database', 'emerald');
