@@ -2655,6 +2655,7 @@ function renderRackMapTab() {
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-700 text-slate-200">${totalInUnit} SKUs</span>
+            <button type="button" data-edit-unit="${esc(u.id)}" title="Edit rack ${esc(u.id)}" aria-label="Edit rack ${esc(u.id)}" class="p-1 rounded text-slate-300 hover:text-white hover:bg-slate-700"><i data-lucide="pencil" class="w-3 h-3"></i></button>
             <button type="button" data-del-unit="${esc(u.id)}" title="Remove rack ${esc(u.id)}" aria-label="Remove rack ${esc(u.id)}" class="p-1 rounded text-slate-400 hover:text-rose-300 hover:bg-slate-700"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
           </div>
         </div>
@@ -2692,11 +2693,12 @@ function renderRackMapTab() {
           </div>
           <div class="flex items-center gap-1.5 shrink-0">
             <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white border border-amber-200 text-amber-900">${totalInUnit} SKUs</span>
+            <button type="button" data-edit-unit="${esc(u.id)}" title="Edit ${esc(u.id)}" aria-label="Edit ${esc(u.id)}" class="px-2 py-1 rounded-lg bg-white border border-amber-200 text-amber-900 hover:bg-amber-100 text-[10px] font-semibold inline-flex items-center gap-1"><i data-lucide="pencil" class="w-3 h-3"></i> Edit</button>
             <button type="button" data-del-unit="${esc(u.id)}" title="Remove ${esc(u.id)}" aria-label="Remove ${esc(u.id)}" class="p-1 rounded text-amber-700/70 hover:text-rose-600 hover:bg-white"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
           </div>
         </div>
         <div class="overflow-x-auto pb-1">
-          <div class="min-w-[640px] space-y-2">
+          <div class="min-w-[680px] space-y-2">
             ${u.hasTop ? `
               <button type="button" data-open-slot="${esc(u.id)}::TOP" class="w-full text-left rounded-lg border border-dashed px-3 py-2 transition flex items-center justify-between gap-2 ${slotTone(topSt)}">
                 <div class="flex items-center gap-2 min-w-0">
@@ -2705,21 +2707,25 @@ function renderRackMapTab() {
                 </div>
                 <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded ${topSt?.items.length ? 'bg-white border border-slate-200' : 'text-slate-400'}">${topSt?.items.length || 0}</span>
               </button>` : ''}
-            <div class="grid gap-1.5" style="grid-template-columns: repeat(${u.cols}, minmax(0, 1fr));">
-              ${Array.from({ length: u.rows }, (_, ri) => Array.from({ length: u.cols }, (_, ci) => {
-                const sc = `R${ri + 1}C${ci + 1}`;
-                const st = slotStats[`${u.id}::${sc}`];
-                const cnt = st?.items.length || 0;
-                const lbl = u.slotLabels?.[sc] || '';
-                return `
-                  <button type="button" data-open-slot="${esc(u.id)}::${esc(sc)}" class="text-left rounded-lg border p-2 min-h-[72px] flex flex-col justify-between transition ${slotTone(st)}">
-                    <div class="flex items-center justify-between gap-1">
-                      <span class="font-mono text-[10px] font-bold text-slate-700">${sc}</span>
-                      <span class="font-mono text-[10px] font-semibold px-1 rounded ${cnt ? 'bg-white border border-slate-200 text-slate-800' : 'text-slate-400'}">${cnt}</span>
-                    </div>
-                    <div class="text-[10px] font-medium leading-tight line-clamp-2 ${lbl ? 'text-slate-800' : 'text-slate-400'}">${esc(lbl || (cnt ? st.items[0].name : 'Unlabeled'))}</div>
-                  </button>`;
-              }).join('')).join('')}
+            <div class="grid gap-1.5 items-center" style="grid-template-columns: 44px repeat(${u.cols}, minmax(0, 1fr));">
+              <div class="text-[9px] font-semibold uppercase tracking-wider text-amber-700/70 text-center">Row↓</div>
+              ${Array.from({ length: u.cols }, (_, ci) => `<div class="text-[10px] font-bold uppercase tracking-wider text-amber-900/80 text-center py-0.5 bg-amber-100/70 rounded">Col ${ci + 1}</div>`).join('')}
+              ${Array.from({ length: u.rows }, (_, ri) => `
+                <div class="text-[10px] font-bold uppercase tracking-wider text-amber-900/80 text-center py-2 bg-amber-100/70 rounded">R${ri + 1}</div>
+                ${Array.from({ length: u.cols }, (_, ci) => {
+                  const sc = `R${ri + 1}C${ci + 1}`;
+                  const st = slotStats[`${u.id}::${sc}`];
+                  const cnt = st?.items.length || 0;
+                  const lbl = u.slotLabels?.[sc] || '';
+                  return `
+                    <button type="button" data-open-slot="${esc(u.id)}::${esc(sc)}" class="text-left rounded-lg border p-2 min-h-[72px] flex flex-col justify-between transition ${slotTone(st)}">
+                      <div class="flex items-center justify-between gap-1">
+                        <span class="font-mono text-[10px] font-bold text-slate-700">${sc}</span>
+                        <span class="font-mono text-[10px] font-semibold px-1 rounded ${cnt ? 'bg-white border border-slate-200 text-slate-800' : 'text-slate-400'}">${cnt}</span>
+                      </div>
+                      <div class="text-[10px] font-medium leading-tight line-clamp-2 ${lbl ? 'text-slate-800' : 'text-slate-400'}">${esc(lbl || (cnt ? st.items[0].name : 'Unlabeled'))}</div>
+                    </button>`;
+                }).join('')}`).join('')}
             </div>
           </div>
         </div>
@@ -2759,6 +2765,7 @@ function renderRackMapTab() {
                       <span class="font-mono text-xs font-bold text-amber-950">${esc(u.id)}</span>
                       <div class="flex items-center gap-1.5">
                         <span class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white border border-amber-200 text-slate-700">${cnt} SKUs</span>
+                        <span role="button" tabindex="0" data-edit-unit="${esc(u.id)}" title="Edit ${esc(u.id)}" class="p-1 rounded text-amber-800 hover:bg-white"><i data-lucide="pencil" class="w-3 h-3"></i></span>
                         <span role="button" tabindex="0" data-del-unit="${esc(u.id)}" title="Remove ${esc(u.id)}" class="p-1 rounded text-amber-700/70 hover:text-rose-600 hover:bg-white"><i data-lucide="trash-2" class="w-3 h-3"></i></span>
                       </div>
                     </div>
@@ -2885,6 +2892,94 @@ function openAddStorageUnitModal() {
   };
 }
 
+function openEditStorageUnitModal(unitId) {
+  if (!requireAdminIfConnected(() => openEditStorageUnitModal(unitId))) return;
+  const units = getStorageUnits();
+  const unit = units.find(u => u.id === unitId);
+  if (!unit) return;
+  const slots = getUnitSlots(unit);
+  openModal(`
+    <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center gap-2">
+      <div>
+        <h3 class="font-semibold text-sm text-slate-900">Edit Storage Unit — <span class="font-mono">${esc(unit.id)}</span></h3>
+        <p class="text-[11px] text-slate-500">Rename unit, change dimensions, or edit all zone labels in one place.</p>
+      </div>
+      <button id="mClose" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700"><i data-lucide="x" class="w-4 h-4"></i></button>
+    </div>
+    <form id="editUnitForm" class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Name *</label>
+          <input name="name" required value="${esc(unit.name)}" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Type</label>
+          <select name="kind" class="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white">
+            <option value="metal_rack" ${unit.kind === 'metal_rack' ? 'selected' : ''}>Metal Rack (Shelves)</option>
+            <option value="cubby" ${unit.kind === 'cubby' ? 'selected' : ''}>Cubby Grid (Rows × Cols)</option>
+            <option value="cabinet" ${unit.kind === 'cabinet' ? 'selected' : ''}>Closed Cabinet</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Rows / Shelves</label>
+          <input name="rows" type="number" min="1" max="10" value="${unit.rows}" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+        </div>
+        <div>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">Cols (Cubby)</label>
+          <input name="cols" type="number" min="1" max="10" value="${unit.cols}" class="w-full px-3 py-2 border border-slate-200 rounded-lg font-mono" />
+        </div>
+        <label class="flex items-end gap-2 pb-2 cursor-pointer">
+          <input type="checkbox" name="hasTop" ${unit.hasTop ? 'checked' : ''} class="rounded text-indigo-600" />
+          <span class="font-medium text-slate-700">Has Top Deck</span>
+        </label>
+      </div>
+      <div class="space-y-2 pt-2 border-t border-slate-200">
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">All Slot / Zone Labels (${slots.length})</div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
+          ${slots.map(sc => `
+            <div class="flex items-center gap-2">
+              <span class="font-mono text-[10px] font-bold text-slate-700 w-12 shrink-0">${esc(sc)}</span>
+              <input name="lbl_${esc(sc)}" value="${esc(unit.slotLabels?.[sc] || '')}" placeholder="Unlabeled" class="flex-1 min-w-0 px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs" />
+            </div>`).join('')}
+        </div>
+      </div>
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <button type="button" id="mCancel" class="px-3.5 py-2 border border-slate-200 rounded-lg">Cancel</button>
+        <button type="submit" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium">Save Changes</button>
+      </div>
+    </form>`, 'max-w-xl');
+  document.getElementById('mClose').onclick = closeModal;
+  document.getElementById('mCancel').onclick = closeModal;
+  document.getElementById('editUnitForm').onsubmit = async e => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const nextUnits = JSON.parse(JSON.stringify(getStorageUnits()));
+    const target = nextUnits.find(x => x.id === unitId);
+    if (!target) return;
+    target.name = fd.get('name').toString().trim() || target.name;
+    target.kind = fd.get('kind').toString();
+    target.rows = Math.max(1, Math.min(10, Number(fd.get('rows')) || target.rows));
+    target.cols = Math.max(1, Math.min(10, Number(fd.get('cols')) || target.cols));
+    target.hasTop = fd.get('hasTop') === 'on';
+    const nextLabels = Object.assign({}, target.slotLabels || {});
+    for (const sc of slots) {
+      const val = (fd.get(`lbl_${sc}`) || '').toString().trim();
+      if (val) nextLabels[sc] = val; else delete nextLabels[sc];
+    }
+    target.slotLabels = nextLabels;
+    try {
+      await saveStorageLayout({ units: nextUnits });
+      closeModal();
+      showToast(`Updated storage unit ${unitId}`, 'teal');
+      render();
+    } catch (err) {
+      showToast(err?.message || 'Failed to update storage unit', 'rose');
+    }
+  };
+}
+
 function openStorageSlotModal(unitId, slotCode) {
   const units = getStorageUnits();
   const unit = units.find(u => u.id === unitId);
@@ -2893,19 +2988,31 @@ function openStorageSlotModal(unitId, slotCode) {
   const currentLabel = unit.slotLabels?.[slotCode] || '';
   const slotItems = state.inventory.filter(it => locMatchesFilter(it.location || '', fullCode));
   const assignable = state.inventory.filter(it => !locMatchesFilter(it.location || '', fullCode));
+  const allTargets = [];
+  for (const u of units) {
+    for (const sc of getUnitSlots(u)) {
+      if (u.id === unitId && sc === slotCode) continue;
+      const fc = getSlotFullCode(u.id, sc);
+      const cnt = state.inventory.filter(it => locMatchesFilter(it.location || '', fc)).length;
+      const lbl = u.slotLabels?.[sc] ? ` — ${u.slotLabels[sc]}` : '';
+      allTargets.push({ value: `${u.id}::${sc}`, text: `${fc} (${cnt} SKUs)${lbl}` });
+    }
+  }
+  const locInfo = describeLocation(fullCode);
 
   openModal(`
     <div class="px-5 py-3.5 border-b border-slate-200 flex justify-between items-center gap-2">
       <div class="min-w-0">
         <h3 class="font-semibold text-sm text-slate-900 font-mono">${esc(fullCode)}</h3>
-        <p class="text-[11px] text-slate-500 truncate">${esc(unit.name)}${currentLabel ? ' · ' + esc(currentLabel) : ''}</p>
+        <p class="text-[11px] text-slate-500 truncate">${esc(unit.name)}${locInfo.slotDesc ? ' · ' + esc(locInfo.slotDesc) : ''}${currentLabel ? ' · ' + esc(currentLabel) : ''}</p>
       </div>
-      <button id="mClose" class="text-slate-400 hover:text-slate-700 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
+      <button id="mClose" class="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:bg-slate-100 hover:text-slate-700 shrink-0"><i data-lucide="x" class="w-4 h-4"></i></button>
     </div>
     <div class="p-4 sm:p-5 space-y-4 text-xs flex-1 min-h-0 overflow-y-auto">
       <div class="flex flex-wrap gap-2">
         <button type="button" id="slotPrintBtn" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-medium inline-flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print Bin Sticker</button>
         <button type="button" id="slotViewCatBtn" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-medium inline-flex items-center gap-1.5"><i data-lucide="search" class="w-3.5 h-3.5"></i> Filter Catalog (${slotItems.length})</button>
+        <button type="button" id="slotEditUnitBtn" class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-medium inline-flex items-center gap-1.5"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Edit ${esc(unit.id)}</button>
       </div>
 
       <form id="slotLabelForm" class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2">
@@ -2915,6 +3022,18 @@ function openStorageSlotModal(unitId, slotCode) {
           <button type="submit" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-medium shrink-0">Save Label</button>
         </div>
       </form>
+
+      ${allTargets.length ? `
+      <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/50 space-y-2">
+        <label class="block text-[10px] font-semibold uppercase tracking-wider text-amber-800">Move All / Swap Slot Contents</label>
+        <select id="slotMoveTarget" class="w-full px-2.5 py-1.5 border border-amber-200 rounded-lg bg-white text-xs font-mono">
+          ${allTargets.map(t => `<option value="${esc(t.value)}">${esc(t.text)}</option>`).join('')}
+        </select>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" id="slotMoveAllBtn" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-medium text-[11px]">Move All (${slotItems.length}) Here</button>
+          <button type="button" id="slotSwapBtn" class="px-3 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100 text-amber-900 font-medium text-[11px]">Swap Items &amp; Labels</button>
+        </div>
+      </div>` : ''}
 
       <form id="slotAssignForm" class="p-3 rounded-xl border border-slate-200 bg-white space-y-2">
         <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500">Quick-Assign Item into ${esc(fullCode)}</label>
@@ -2935,7 +3054,10 @@ function openStorageSlotModal(unitId, slotCode) {
               <div class="font-medium text-slate-900 truncate"><span class="font-mono text-indigo-600">${esc(it.sku)}</span> ${esc(it.name)}</div>
               <div class="text-[10px] text-slate-500 truncate">${esc(it.location)} · ${it.stockVerified ? `${getAvailable(it)} avail` : 'Pending Stocktake'}</div>
             </div>
-            <button type="button" data-slot-edit="${esc(it.sku)}" class="px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[10px] font-medium shrink-0">Edit</button>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" data-slot-edit="${esc(it.sku)}" class="px-2 py-1 rounded border border-slate-200 hover:bg-slate-50 text-[10px] font-medium">Edit</button>
+              <button type="button" data-slot-remove="${esc(it.sku)}" title="Unassign from ${esc(fullCode)}" class="px-2 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-[10px] font-medium">Remove</button>
+            </div>
           </div>`).join('')}</div>` : `<div class="p-4 text-center text-slate-400 border border-dashed border-slate-200 rounded-xl">No items assigned to ${esc(fullCode)} yet.</div>`}
       </div>
     </div>`, 'max-w-lg');
@@ -2952,9 +3074,118 @@ function openStorageSlotModal(unitId, slotCode) {
     state.invPage = 1;
     render();
   };
+  document.getElementById('slotEditUnitBtn')?.addEventListener('click', () => {
+    closeModal();
+    openEditStorageUnitModal(unitId);
+  });
   document.querySelectorAll('[data-slot-edit]').forEach(b => b.onclick = () => {
     const it = getItemBySku(b.dataset.slotEdit);
     if (it) { closeModal(); openItemModal(it); }
+  });
+  document.querySelectorAll('[data-slot-remove]').forEach(b => b.onclick = async () => {
+    if (!requireAdminIfConnected()) return;
+    const it = getItemBySku(b.dataset.slotRemove);
+    if (!it || !confirm(`Remove "${it.name}" (${it.sku}) from ${fullCode} and move it to Main Store?`)) return;
+    if (EL_API.connected) {
+      try {
+        const updated = await EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'PUT', body: { location: 'Main Store' } });
+        Object.assign(it, updated);
+      } catch (err) { showToast(err.message, 'rose'); return; }
+    } else {
+      it.location = 'Main Store';
+    }
+    showToast(`Removed ${it.sku} from ${fullCode}`, 'teal');
+    render();
+    openStorageSlotModal(unitId, slotCode);
+  });
+  const replaceLocPrefix = (locStr, oldPrefix, newPrefix) => {
+    const s = String(locStr || '').trim();
+    if (s === oldPrefix) return newPrefix;
+    if (s.startsWith(oldPrefix + ' · ')) return newPrefix + s.slice(oldPrefix.length);
+    return newPrefix;
+  };
+  document.getElementById('slotMoveAllBtn')?.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const sel = document.getElementById('slotMoveTarget')?.value || '';
+    const [tUnitId, tSlotCode] = sel.split('::');
+    if (!tUnitId || !tSlotCode) return;
+    const targetFull = getSlotFullCode(tUnitId, tSlotCode);
+    if (!slotItems.length && !currentLabel) { showToast('Nothing to move in this slot', 'amber'); return; }
+    if (!confirm(`Move ${slotItems.length} item(s)${currentLabel ? ' and the zone label' : ''} from ${fullCode} to ${targetFull}?`)) return;
+    try {
+      for (const it of slotItems) {
+        const newLoc = replaceLocPrefix(it.location, fullCode, targetFull);
+        if (EL_API.connected) {
+          const updated = await EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'PUT', body: { location: newLoc } });
+          Object.assign(it, updated);
+        } else {
+          it.location = newLoc;
+        }
+      }
+      if (currentLabel) {
+        const nextUnits = JSON.parse(JSON.stringify(getStorageUnits()));
+        const srcU = nextUnits.find(u => u.id === unitId);
+        const dstU = nextUnits.find(u => u.id === tUnitId);
+        if (srcU && dstU) {
+          srcU.slotLabels = srcU.slotLabels || {};
+          dstU.slotLabels = dstU.slotLabels || {};
+          dstU.slotLabels[tSlotCode] = dstU.slotLabels[tSlotCode] ? `${dstU.slotLabels[tSlotCode]} · ${currentLabel}` : currentLabel;
+          delete srcU.slotLabels[slotCode];
+          await saveStorageLayout({ units: nextUnits });
+        }
+      }
+      showToast(`Moved ${slotItems.length} item(s) → ${targetFull}`, 'teal');
+      render();
+      openStorageSlotModal(tUnitId, tSlotCode);
+    } catch (err) {
+      showToast(err?.message || 'Move failed', 'rose');
+    }
+  });
+  document.getElementById('slotSwapBtn')?.addEventListener('click', async () => {
+    if (!requireAdminIfConnected()) return;
+    const sel = document.getElementById('slotMoveTarget')?.value || '';
+    const [tUnitId, tSlotCode] = sel.split('::');
+    if (!tUnitId || !tSlotCode) return;
+    const targetFull = getSlotFullCode(tUnitId, tSlotCode);
+    const targetItems = state.inventory.filter(it => locMatchesFilter(it.location || '', targetFull));
+    if (!confirm(`Swap ALL items & labels between ${fullCode} (${slotItems.length} SKUs) and ${targetFull} (${targetItems.length} SKUs)?`)) return;
+    try {
+      for (const it of slotItems) {
+        const newLoc = replaceLocPrefix(it.location, fullCode, targetFull);
+        if (EL_API.connected) {
+          const updated = await EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'PUT', body: { location: newLoc } });
+          Object.assign(it, updated);
+        } else {
+          it.location = newLoc;
+        }
+      }
+      for (const it of targetItems) {
+        const newLoc = replaceLocPrefix(it.location, targetFull, fullCode);
+        if (EL_API.connected) {
+          const updated = await EL_API.req(`/api/inventory/${encodeURIComponent(it.sku)}`, { method: 'PUT', body: { location: newLoc } });
+          Object.assign(it, updated);
+        } else {
+          it.location = newLoc;
+        }
+      }
+      const nextUnits = JSON.parse(JSON.stringify(getStorageUnits()));
+      const srcU = nextUnits.find(u => u.id === unitId);
+      const dstU = nextUnits.find(u => u.id === tUnitId);
+      if (srcU && dstU) {
+        srcU.slotLabels = srcU.slotLabels || {};
+        dstU.slotLabels = dstU.slotLabels || {};
+        const a = srcU.slotLabels[slotCode];
+        const b = dstU.slotLabels[tSlotCode];
+        if (b) srcU.slotLabels[slotCode] = b; else delete srcU.slotLabels[slotCode];
+        if (a) dstU.slotLabels[tSlotCode] = a; else delete dstU.slotLabels[tSlotCode];
+        await saveStorageLayout({ units: nextUnits });
+      }
+      showToast(`Swapped ${fullCode} ↔ ${targetFull}`, 'teal');
+      render();
+      openStorageSlotModal(tUnitId, tSlotCode);
+    } catch (err) {
+      showToast(err?.message || 'Swap failed', 'rose');
+    }
   });
   document.getElementById('slotLabelForm').onsubmit = async e => {
     e.preventDefault();
@@ -4423,6 +4654,10 @@ function bindViewEvents() {
   document.getElementById('safetyStockBtn')?.addEventListener('click', openSafetyStockModal);
   document.querySelectorAll('[data-label-fmt]').forEach(b => b.addEventListener('click', () => { state.labelFormat = b.dataset.labelFmt; render(); }));
   document.getElementById('addStorageUnitBtn')?.addEventListener('click', openAddStorageUnitModal);
+  document.querySelectorAll('[data-edit-unit]').forEach(btn => btn.addEventListener('click', e => {
+    e.stopPropagation();
+    openEditStorageUnitModal(btn.dataset.editUnit);
+  }));
   document.querySelectorAll('[data-del-unit]').forEach(btn => btn.addEventListener('click', async e => {
     e.stopPropagation();
     if (!requireAdminIfConnected()) return;
