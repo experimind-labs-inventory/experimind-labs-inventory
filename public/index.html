@@ -3495,7 +3495,7 @@ function renderKitBuilder() {
             </div>
             <div class="flex flex-wrap gap-1.5 shrink-0">
               ${!isPrastuti ? `<button id="assembleKitBtn" class="px-3 py-1.5 text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg flex items-center gap-1.5 whitespace-nowrap shrink-0"><i data-lucide="package-plus" class="w-3.5 h-3.5"></i> Assemble Kits</button>` : `<button id="addSubjectBtn" class="px-2.5 py-1.5 text-xs font-medium border border-slate-200 hover:bg-slate-50 rounded-lg whitespace-nowrap shrink-0">+ Subject</button>`}
-              <button id="publishKitBtn" class="px-2.5 py-1.5 text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white rounded-lg whitespace-nowrap shrink-0">${kit.status === 'Draft' ? `Publish v${kit.version || 1}` : `Publish v${(kit.version || 1) + 1}`}</button>
+              <button id="publishKitBtn" title="Marks this kit recipe as approved/finalized for your team. Does not affect assembling or storefront visibility." class="px-2.5 py-1.5 text-xs font-medium bg-teal-600 hover:bg-teal-700 text-white rounded-lg whitespace-nowrap shrink-0">${kit.status === 'Draft' ? `Publish v${kit.version || 1}` : `Publish v${(kit.version || 1) + 1}`}</button>
               <button id="deleteKitBtn" type="button" class="px-2.5 py-1.5 text-xs font-medium text-rose-600 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg inline-flex items-center gap-1 whitespace-nowrap shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Delete</button>
             </div>
           </div>
@@ -4492,6 +4492,11 @@ function bindViewEvents() {
         state.teamMembers = state.teamMembers.filter(x => String(x.id) !== String(id));
         closeModal(); showToast(`Deleted ${email}`, 'amber'); render();
       } catch (err) {
+        if (err?.status === 404) {
+          state.teamMembers = state.teamMembers.filter(x => String(x.id) !== String(id));
+          closeModal(); showToast(`${email} was already removed — list refreshed`, 'amber'); render();
+          return;
+        }
         showToast(err.message || 'Delete failed', 'rose');
       }
     };
@@ -4501,7 +4506,7 @@ function bindViewEvents() {
   document.querySelectorAll('[data-qstep-inc]').forEach(btn => btn.addEventListener('click', async () => {
     const sku = btn.dataset.qstepInc;
     const stepInp = document.querySelector(`[data-qstep-val="${CSS.escape(sku)}"]`);
-    const qty = Math.max(1, Number(stepInp?.value || 1));
+    const qty = Math.max(1, Math.floor(Number(stepInp?.value) || 1));
     if (await postStockMovement({ sku, type: 'QUICK_STOCK_IN', delta: qty, ref: 'CARD-STEP', note: `Quick +${qty} from inventory card` })) {
       showToast(`+${qty} added to ${sku}`, 'teal');
       render();
@@ -4510,7 +4515,7 @@ function bindViewEvents() {
   document.querySelectorAll('[data-qstep-dec]').forEach(btn => btn.addEventListener('click', async () => {
     const sku = btn.dataset.qstepDec;
     const stepInp = document.querySelector(`[data-qstep-val="${CSS.escape(sku)}"]`);
-    const qty = Math.max(1, Number(stepInp?.value || 1));
+    const qty = Math.max(1, Math.floor(Number(stepInp?.value) || 1));
     if (await postStockMovement({ sku, type: 'QUICK_STOCK_OUT', delta: -qty, ref: 'CARD-STEP', note: `Quick -${qty} from inventory card` })) {
       showToast(`-${qty} deducted from ${sku}`, 'amber');
       render();
@@ -4647,7 +4652,7 @@ function bindViewEvents() {
     document.getElementById('detDeleteBtn').onclick = () => { closeModal(); confirmDeleteItem(it.sku); };
     document.getElementById('detRelocBtn')?.addEventListener('click', () => {
       closeModal();
-      const rb = document.querySelector(`[data-reloc-sku="${it.sku.replace(/"/g, '\\"')}"]`);
+      const rb = document.querySelector(`[data-relocate-sku="${it.sku.replace(/"/g, '\\"')}"]`);
       if (rb) rb.click();
       else openItemModal(it);
     });
@@ -4748,7 +4753,14 @@ function bindViewEvents() {
       if (EL_API.connected) await EL_API.req(`/api/purchase-requests/${encodeURIComponent(id)}`, { method: 'DELETE' });
       state.purchaseRequests = state.purchaseRequests.filter(x => x.id !== id);
       showToast(`Deleted PR ${id}`, 'teal'); render();
-    } catch (err) { showToast(err?.message || 'Failed to delete PR', 'rose'); }
+    } catch (err) {
+      if (err?.status === 404) {
+        state.purchaseRequests = state.purchaseRequests.filter(x => x.id !== id);
+        showToast(`PR ${id} was already removed — list refreshed`, 'amber'); render();
+        return;
+      }
+      showToast(err?.message || 'Failed to delete PR', 'rose');
+    }
   }));
   document.querySelectorAll('[data-prep-delete]').forEach(b => b.addEventListener('click', async () => {
     if (!requireAdminIfConnected()) return;
@@ -4758,7 +4770,14 @@ function bindViewEvents() {
       if (EL_API.connected) await EL_API.req(`/api/prep-orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
       state.prepOrders = state.prepOrders.filter(x => x.id !== id);
       showToast(`Deleted prep order ${id}`, 'teal'); render();
-    } catch (err) { showToast(err?.message || 'Failed to delete prep order', 'rose'); }
+    } catch (err) {
+      if (err?.status === 404) {
+        state.prepOrders = state.prepOrders.filter(x => x.id !== id);
+        showToast(`Prep order ${id} was already removed — list refreshed`, 'amber'); render();
+        return;
+      }
+      showToast(err?.message || 'Failed to delete prep order', 'rose');
+    }
   }));
   document.getElementById('newPrBtn')?.addEventListener('click', () => {
     if (!requireAdminIfConnected()) return;
@@ -5774,7 +5793,14 @@ function bindViewEvents() {
       if (EL_API.connected) await EL_API.req(`/api/serials/${encodeURIComponent(sid)}`, { method: 'DELETE' });
       state.serialNumbers = state.serialNumbers.filter(x => String(x.id ?? x.serial) !== sid && x.serial !== code);
       showToast(`Deleted serial ${code}`, 'teal'); render();
-    } catch (err) { showToast(err?.message || 'Failed to delete serial', 'rose'); }
+    } catch (err) {
+      if (err?.status === 404) {
+        state.serialNumbers = state.serialNumbers.filter(x => String(x.id ?? x.serial) !== sid && x.serial !== code);
+        showToast(`Serial ${code} was already removed — list refreshed`, 'amber'); render();
+        return;
+      }
+      showToast(err?.message || 'Failed to delete serial', 'rose');
+    }
   }));
 
   // Serials tab events
@@ -5969,7 +5995,15 @@ function bindViewEvents() {
       state.kits = state.kits.filter(x => x.id !== kit.id);
       state.kitSelectedId = state.kits[0]?.id || '';
       showToast(`Deleted kit ${kit.name}`, 'teal'); render();
-    } catch (err) { showToast(err?.message || 'Failed to delete kit', 'rose'); }
+    } catch (err) {
+      if (err?.status === 404) {
+        state.kits = state.kits.filter(x => x.id !== kit.id);
+        state.kitSelectedId = state.kits[0]?.id || '';
+        showToast(`Kit ${kit.name} was already removed — list refreshed`, 'amber'); render();
+        return;
+      }
+      showToast(err?.message || 'Failed to delete kit', 'rose');
+    }
   });
   document.getElementById('assembleKitBtn')?.addEventListener('click', () => {
     if (!requireAdminIfConnected()) return;
@@ -6105,9 +6139,12 @@ function bindViewEvents() {
     if (!requireAdminIfConnected()) return;
     const k = state.kits.find(x => x.id === state.kitSelectedId);
     if (!k) return;
-    k.version += 1; k.status = 'Published';
+    const prevVersion = k.version || 1;
+    const prevStatus = k.status;
+    k.version = prevStatus === 'Draft' ? prevVersion : prevVersion + 1;
+    k.status = 'Published';
     try { await EL_API.syncKit(k); showToast(`Published ${k.name} v${k.version}`, 'teal'); render(); }
-    catch (err) { k.version -= 1; showToast(err?.message || 'Failed to publish kit', 'rose'); }
+    catch (err) { k.version = prevVersion; k.status = prevStatus; showToast(err?.message || 'Failed to publish kit', 'rose'); }
   });
   document.getElementById('addSubjectBtn')?.addEventListener('click', () => {
     if (!requireAdminIfConnected()) return;
@@ -6306,7 +6343,15 @@ function bindViewEvents() {
       state.projects = state.projects.filter(x => x.id !== p.id);
       state.projSelectedId = state.projects[0]?.id || '';
       showToast(`Deleted project ${p.code}`, 'teal'); render();
-    } catch (err) { showToast(err?.message || 'Failed to delete project', 'rose'); }
+    } catch (err) {
+      if (err?.status === 404) {
+        state.projects = state.projects.filter(x => x.id !== p.id);
+        state.projSelectedId = state.projects[0]?.id || '';
+        showToast(`Project ${p.code} was already removed — list refreshed`, 'amber'); render();
+        return;
+      }
+      showToast(err?.message || 'Failed to delete project', 'rose');
+    }
   });
   document.getElementById('addProjKitBtn')?.addEventListener('click', () => {
     if (!requireAdminIfConnected()) return;
@@ -6590,7 +6635,14 @@ function bindViewEvents() {
       if (EL_API.connected) await EL_API.req(`/api/store/quotes/${encodeURIComponent(id)}`, { method: 'DELETE' });
       state.institutionalQuotes = state.institutionalQuotes.filter(q => q.id !== id);
       showToast(`Deleted quote ${id}`, 'teal'); render();
-    } catch (err) { showToast(err?.message || 'Failed to delete quote', 'rose'); }
+    } catch (err) {
+      if (err?.status === 404) {
+        state.institutionalQuotes = state.institutionalQuotes.filter(q => q.id !== id);
+        showToast(`Quote ${id} was already removed — list refreshed`, 'amber'); render();
+        return;
+      }
+      showToast(err?.message || 'Failed to delete quote', 'rose');
+    }
   }));
   document.querySelectorAll('[data-order-delete]').forEach(b => b.addEventListener('click', async () => {
     if (!requireAdminIfConnected()) return;
@@ -6600,7 +6652,14 @@ function bindViewEvents() {
       if (EL_API.connected) await EL_API.req(`/api/store/orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
       state.storeOrders = state.storeOrders.filter(o => o.id !== id);
       showToast(`Deleted order ${id}`, 'teal'); render();
-    } catch (err) { showToast(err?.message || 'Failed to delete order', 'rose'); }
+    } catch (err) {
+      if (err?.status === 404) {
+        state.storeOrders = state.storeOrders.filter(o => o.id !== id);
+        showToast(`Order ${id} was already removed — list refreshed`, 'amber'); render();
+        return;
+      }
+      showToast(err?.message || 'Failed to delete order', 'rose');
+    }
   }));
   document.querySelectorAll('[data-order-step]').forEach(b => b.addEventListener('click', async () => {
     if (!requireAdminIfConnected()) return;
@@ -6891,13 +6950,16 @@ const EL_API = {
   _computeSig() {
     return JSON.stringify([
       state.inventory.length,
-      state.inventory.map(i => `${i.sku}:${i.name}:${i.onHand}:${i.stockVerified}:${i.location}:${i.minStock}:${i.unitPrice}:${i.assignedKit}:${i.category}:${i.imageUrl || ''}`).join('|'),
+      state.inventory.map(i => `${i.sku}:${i.name}:${i.onHand}:${i.stockVerified}:${i.location}:${i.minStock}:${i.unitPrice}:${i.assignedKit}:${i.category}:${i.unit}:${i.storefrontPublished ? 1 : 0}:${i.isCommon ? 1 : 0}:${i.serialTracked ? 1 : 0}:${i.imageUrl || ''}`).join('|'),
       state.stockLedger.length,
       state.stockLedger[0]?.id || '',
       state.serialNumbers.length,
       state.purchaseRequests.length,
       state.prepOrders.length,
-      state.kits.map(k => `${k.id}:${k.name}:${(k.items || []).length}:${k.assembledStock || 0}`).join('|'),
+      state.institutionalQuotes.length,
+      state.storeOrders.length,
+      state.teamMembers.length,
+      state.kits.map(k => `${k.id}:${k.name}:${k.status}:${k.version}:${(k.items || []).length}:${k.assembledStock || 0}`).join('|'),
       state.projects.map(p => `${p.id}:${p.stage}:${p.name}:${(p.projectItems || []).length}:${p.stockDeducted ? 1 : 0}`).join('|'),
       state.storageLayout?.units?.map(u => `${u.id}:${u.name}:${u.rows}x${u.cols}:${JSON.stringify(u.slotLabels || {})}`).join('|')
     ]);
